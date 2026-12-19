@@ -954,7 +954,8 @@ private fun CREATZMainContent() {
                     }
                     NavigationBar(containerColor = Color(0x8C202332), modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 9.dp)
+                        .padding(horizontal = 14.dp)
+                        .padding(top = 9.dp, bottom = 22.dp)
                         .clip(RoundedCornerShape(28.dp))
                         .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(28.dp))) {
                     listOf("Home", "CREATZ", "Library", "Settings").forEachIndexed { i, label ->
