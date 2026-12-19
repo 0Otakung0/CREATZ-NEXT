@@ -40,7 +40,11 @@ jobs:
           set -euo pipefail
           echo "CREATZ_SIGNING_MODE=preview" >> "$GITHUB_ENV"
           if [[ -z "$CREATZ_KEYSTORE_BASE64" || -z "$CREATZ_KEYSTORE_PASSWORD" || -z "$CREATZ_KEY_ALIAS" || -z "$CREATZ_KEY_PASSWORD" ]]; then
-            echo "::warning::Persistent signing secrets are incomplete. Building a preview APK with the standard Android debug key; it cannot update an installation signed with the persistent key."
+            if [[ "${GITHUB_REF_TYPE:-}" == "tag" ]]; then
+              echo "::error::Release builds require persistent signing secrets so users can update an existing installation."
+              exit 1
+            fi
+            echo "::warning::Persistent signing secrets are incomplete. Preview APKs use a temporary debug key and are not suitable for seamless updates."
             exit 0
           fi
 
@@ -54,6 +58,9 @@ jobs:
             echo "CREATZ_KEY_PASSWORD=$CREATZ_KEY_PASSWORD"
             echo "CREATZ_SIGNING_MODE=stable"
           } >> "$GITHUB_ENV"
+      - name: Set release version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: echo "CREATZ_VERSION_NAME=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
       - name: Build APK
         run: gradle --stacktrace :app:assembleDebug
       - name: Verify APK exists
@@ -64,3 +71,11 @@ jobs:
           name: CREATZ-${{ env.CREATZ_SIGNING_MODE }}-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: CREATZ NEXT ${{ github.ref_name }}
+          generate_release_notes: true
+          files: app/build/outputs/apk/debug/app-debug.apk
+
