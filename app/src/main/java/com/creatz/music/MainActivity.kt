@@ -15,6 +15,11 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import kotlin.math.abs
+import kotlin.math.sin
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -420,6 +425,7 @@ private fun CREATZMainContent() {
         }
 
         playbackMessage = null
+        if (autoOpenPlayer) selectedPlayerUri = uri
         if (activeDemoUri == uri && controller.currentMediaItem != null) {
             if (controller.isPlaying) {
                 controller.pause()
@@ -1636,7 +1642,15 @@ private fun CREATZMainContent() {
                                     }
                                 }
                             }
-                            Spacer(Modifier.height(27.dp))
+                            Spacer(Modifier.height(18.dp))
+                            val beatBpm = (analysisResults[current.third.uri]?.bpm
+                                ?: current.second.bpm.toIntOrNull() ?: 120).coerceIn(40, 240)
+                            BeatVisualizer(
+                                bpm = beatBpm,
+                                positionMs = playerPosition.toLong(),
+                                isPlaying = playingUri == current.third.uri
+                            )
+                            Spacer(Modifier.height(18.dp))
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(
@@ -2136,3 +2150,83 @@ private fun ProjectRow(p: Project, index: Int, onClick: () -> Unit) {
         }
     }
 }
+
+@Composable
+private fun BeatVisualizer(
+    bpm: Int,
+    positionMs: Long,
+    isPlaying: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val safeBpm = bpm.coerceIn(40, 240)
+    val beatDurationMs = (60_000L / safeBpm).coerceAtLeast(1L)
+    val beatPhase = if (isPlaying) {
+        (positionMs.coerceAtLeast(0L) % beatDurationMs).toFloat() / beatDurationMs
+    } else 0.35f
+    val beatNumber = (positionMs.coerceAtLeast(0L) / beatDurationMs).toInt()
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(7.dp).background(
+                        if (isPlaying) accent else muted.copy(alpha = 0.6f),
+                        RoundedCornerShape(50)
+                    )
+                )
+                Text(
+                    "  BEAT SYNC",
+                    color = accent,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.1.sp
+                )
+            }
+            Text(
+                "$safeBpm BPM  ·  4/4",
+                color = muted,
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
+        Spacer(Modifier.height(9.dp))
+        Canvas(
+            modifier = Modifier.fillMaxWidth().height(76.dp)
+                .background(Color(0x552B2430), RoundedCornerShape(18.dp))
+        ) {
+            val bars =  fortyBars
+            val centerY = size.height / 2f
+            val slot = size.width / bars
+            val stroke = (slot * 0.48f).coerceAtLeast(2f)
+            val pulse = if (isPlaying) (1f - beatPhase).coerceIn(0f, 1f) else 0.12f
+
+            for (index in 0 until bars) {
+                val pattern = (0.20f + abs(sin(index * 0.67f + beatNumber * 0.29f)) * 0.48f)
+                val travellingAccent = if (index % 8 == beatNumber % 8) pulse * 0.30f else 0f
+                val heightFactor = (pattern + travellingAccent + pulse * 0.22f).coerceIn(0.12f, 1f)
+                val barHeight = size.height * heightFactor * 0.88f
+                val x = slot * index + slot / 2f
+                val isDownbeat = index % 8 == beatNumber % 8
+                val alpha = if (isPlaying) (0.48f + pulse * 0.48f) else 0.42f
+                drawLine(
+                    color = if (isDownbeat) accent.copy(alpha = alpha) else Color(0xFFB5A0C6).copy(alpha = alpha),
+                    start = Offset(x, centerY - barHeight / 2f),
+                    end = Offset(x, centerY + barHeight / 2f),
+                    strokeWidth = stroke,
+                    cap = StrokeCap.Round
+                )
+            }
+        }
+        Text(
+            if (isPlaying) "Visualizer follows the track tempo" else "Press play to animate with the beat",
+            color = muted.copy(alpha = 0.82f),
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(top = 6.dp)
+        )
+    }
+}
+
+private const val fortyBars = 40
