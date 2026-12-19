@@ -6,10 +6,10 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
 import java.nio.ByteOrder
-import kotlin.math.roundToInt
-import org.metrolist.beatweave.MusicAnalyzer
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
+import org.metrolist.beatweave.MusicAnalyzer
 
 data class AudioAnalysisResult(
     val key: String,
@@ -23,8 +23,8 @@ data class AudioAnalysisResult(
 
 /**
  * Offline audio analysis. Decodes the selected audio track with Android's
- * platform codec, then estimates tempo from the onset envelope and key from
- * a chroma profile. Results are estimates, not guaranteed ground truth.
+ * platform codec, then delegates BPM, beat and key estimation to BeatWeave.
+ * Results are estimates, not guaranteed ground truth.
  */
 object AudioAnalyzer {
     private const val TARGET_RATE = 11025
@@ -118,7 +118,7 @@ object AudioAnalyzer {
                                     val trimmed = mono.copyOf(write)
                                     chunks.add(trimmed)
                                     total += trimmed.size
-                                    require(total <= TARGET_RATE * 60 * 12) { "Audio is longer than the 12-minute analysis limit." }
+                                    require(total <= TARGET_RATE * MAX_ANALYSIS_SECONDS) { "Audio is longer than the 12-minute analysis limit." }
                                 }
                             }
                             outputDone = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
