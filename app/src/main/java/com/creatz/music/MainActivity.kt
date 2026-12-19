@@ -11,6 +11,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1181,7 +1185,7 @@ private fun CREATZMainContent() {
                                 modifier = Modifier.padding(top = 6.dp, bottom = 18.dp))
                             Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf("All", "Albums", "Singles").forEach { filter ->
-                                    FilterChip(selected = projectFilter == filter, onClick = { projectFilter = filter }, label = { Text(filter) })
+                                    LiquidFilterPill(label = filter, selected = projectFilter == filter, onClick = { projectFilter = filter })
                                 }
                             }
                             OutlinedTextField(
@@ -1521,11 +1525,7 @@ private fun CREATZMainContent() {
                         Text("RELEASE STAGE", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             releaseStages.forEach { stage ->
-                                FilterChip(
-                                    selected = editReleaseStage == stage,
-                                    onClick = { editReleaseStage = stage },
-                                    label = { Text(stage) }
-                                )
+                                LiquidFilterPill(label = stage, selected = editReleaseStage == stage, onClick = { editReleaseStage = stage })
                             }
                         }
                         OutlinedButton(
@@ -1817,11 +1817,7 @@ private fun CREATZMainContent() {
                         Text("TRACK STAGE", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             trackStages.forEach { stage ->
-                                FilterChip(
-                                    selected = trackStatus == stage,
-                                    onClick = { trackStatus = stage },
-                                    label = { Text(stage) }
-                                )
+                                LiquidFilterPill(label = stage, selected = trackStatus == stage, onClick = { trackStatus = stage })
                             }
                         }
                         Text("LYRICS  •  ${trackLyricsFormat.uppercase()}", color = accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
@@ -1974,11 +1970,7 @@ private fun CREATZMainContent() {
                         Text("Choose release type")
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("Album", "Single").forEach { type ->
-                                FilterChip(
-                                    selected = projectKind == type,
-                                    onClick = { projectKind = type },
-                                    label = { Text(type) }
-                                )
+                                LiquidFilterPill(label = type, selected = projectKind == type, onClick = { projectKind = type })
                             }
                         }
                         OutlinedTextField(albumName, { albumName = it }, label = { Text(if (projectKind == "Single") "Single release title" else "Album title") }, singleLine = true)
@@ -2022,6 +2014,48 @@ private fun CREATZMainContent() {
 private fun formatPlayerTime(milliseconds: Int): String {
     val totalSeconds = (milliseconds / 1000).coerceAtLeast(0)
     return "%d:%02d".format(totalSeconds / 60, totalSeconds % 60)
+}
+
+
+@Composable
+private fun LiquidFilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
+    val fill by animateColorAsState(
+        targetValue = if (selected) Color(0xB85B3D59) else Color(0x55323849),
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+        label = "liquidPillFill"
+    )
+    val outline by animateColorAsState(
+        targetValue = if (selected) Color(0xBFFFF0FA) else Color.White.copy(alpha = 0.13f),
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
+        label = "liquidPillOutline"
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (selected) 1f else 0.97f,
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = 500f),
+        label = "liquidPillScale"
+    )
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = fill,
+        contentColor = if (selected) Color.White else muted,
+        border = BorderStroke(if (selected) 1.2.dp else 0.8.dp, outline),
+        modifier = Modifier.graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 15.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (selected) {
+                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(14.dp))
+            }
+            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+        }
+    }
 }
 
 @Composable
