@@ -497,8 +497,7 @@ private fun CREATZMainContent() {
     }
 
     fun save() {
-        prefs.edit().putString("projects", serializeProjects(projects)).apply()
-    }
+        prefs.edit().putString("projects", serializeProjects(projects)).apply()    }
 
     fun updateDemo(uri: String, transform: (DemoVersion) -> DemoVersion) {
         projects = projects.map { project ->
@@ -564,8 +563,10 @@ private fun CREATZMainContent() {
             val controller = player
             playerPosition = runCatching { controller?.currentPosition?.toInt() ?: 0 }.getOrDefault(0)
             playerDuration = runCatching { (controller?.duration ?: 0L).coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt() }.getOrDefault(0)
-            playingUri = if (controller?.isPlaying == true) activeDemoUri else null
-            delay(400)
+            val isCurrentlyPlaying = controller?.isPlaying == true
+            playingUri = if (isCurrentlyPlaying) activeDemoUri else null
+            // Keep beat phase smooth while playing, but reduce updates when paused.
+            delay(if (isCurrentlyPlaying) 50 else 400)
         }
     }
 
@@ -997,8 +998,7 @@ private fun CREATZMainContent() {
                     )
                 ).padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)
             ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 25.dp),
+                Row(                    Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 25.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1497,8 +1497,7 @@ private fun CREATZMainContent() {
                             if (release.notes.isNotBlank()) Text(release.notes, color = muted,
                                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
                             OutlinedButton(onClick = {
-                                val target = release.apkUrl ?: release.pageUrl
-                                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target))) }
+                                val target = release.apkUrl ?: release.pageUrl                                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target))) }
                             }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                                 Icon(Icons.Default.Download, null); Spacer(Modifier.width(8.dp))
                                 Text(if (release.apkUrl != null) "Download update" else "Open release page")
@@ -1997,8 +1996,7 @@ private fun CREATZMainContent() {
                         OutlinedTextField(concept, { concept = it }, label = { Text(if (projectKind == "Single") "Release notes (optional)" else "Album concept") }, minLines = 2)
                     }
                 },
-                confirmButton = {
-                    TextButton(onClick = {
+                confirmButton = {                    TextButton(onClick = {
                         if (albumName.isNotBlank()) {
                             val title = albumName.trim()
                             val created = if (projectKind == "Single") {
@@ -2160,11 +2158,14 @@ private fun BeatVisualizer(
     modifier: Modifier = Modifier
 ) {
     val safeBpm = bpm.coerceIn(40, 240)
-    val beatDurationMs = (60_000L / safeBpm).coerceAtLeast(1L)
+    val beatDurationMs = (60_000f / safeBpm).coerceAtLeast(1f)
     val beatPhase = if (isPlaying) {
-        (positionMs.coerceAtLeast(0L) % beatDurationMs).toFloat() / beatDurationMs
+        (positionMs.coerceAtLeast(0L) % beatDurationMs.toLong().coerceAtLeast(1L)).toFloat() / beatDurationMs
     } else 0.35f
-    val beatNumber = (positionMs.coerceAtLeast(0L) / beatDurationMs).toInt()
+    val beatNumber = (positionMs.coerceAtLeast(0L) / beatDurationMs.toLong().coerceAtLeast(1L)).toInt()
+    val flash = if (isPlaying) (1f - beatPhase / 0.24f).coerceIn(0f, 1f) else 0.08f
+    val glow = if (isPlaying) 0.22f + flash * 0.78f else 0.12f
+    val breathe = if (isPlaying) (0.5f + 0.5f * sin(beatPhase * 6.28318f)) else 0.12f
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -2175,12 +2176,12 @@ private fun BeatVisualizer(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier.size(7.dp).background(
-                        if (isPlaying) accent else muted.copy(alpha = 0.6f),
+                        if (isPlaying) accent.copy(alpha = 0.55f + flash * 0.45f) else muted.copy(alpha = 0.6f),
                         RoundedCornerShape(50)
                     )
                 )
                 Text(
-                    "  BEAT SYNC",
+                    "  BEAT LIGHT",
                     color = accent,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
@@ -2195,39 +2196,90 @@ private fun BeatVisualizer(
         }
         Spacer(Modifier.height(9.dp))
         Canvas(
-            modifier = Modifier.fillMaxWidth().height(76.dp)
-                .background(Color(0x552B2430), RoundedCornerShape(18.dp))
+            modifier = Modifier.fillMaxWidth().height(116.dp)
+                .background(Color(0x6620192B), RoundedCornerShape(22.dp))
         ) {
-            val bars =  fortyBars
-            val centerY = size.height / 2f
-            val slot = size.width / bars
-            val stroke = (slot * 0.48f).coerceAtLeast(2f)
-            val pulse = if (isPlaying) (1f - beatPhase).coerceIn(0f, 1f) else 0.12f
+            val center = Offset(size.width * 0.5f, size.height * 0.53f)
+            val minDimension = size.minDimension
+            val baseRadius = minDimension * 0.19f
+            val beatRadius = baseRadius * (1f + flash * 0.34f + breathe * 0.08f)
+            val haloRadius = minDimension * (0.42f + flash * 0.12f)
+            val hue = if (beatNumber % 4 == 0) Color(0xFFFF8FC2) else Color(0xFFB69CFF)
+            val secondary = Color(0xFF70DFFF)
 
-            for (index in 0 until bars) {
-                val pattern = (0.20f + abs(sin(index * 0.67f + beatNumber * 0.29f)) * 0.48f)
-                val travellingAccent = if (index % 8 == beatNumber % 8) pulse * 0.30f else 0f
-                val heightFactor = (pattern + travellingAccent + pulse * 0.22f).coerceIn(0.12f, 1f)
-                val barHeight = size.height * heightFactor * 0.88f
-                val x = slot * index + slot / 2f
-                val isDownbeat = index % 8 == beatNumber % 8
-                val alpha = if (isPlaying) (0.48f + pulse * 0.48f) else 0.42f
-                drawLine(
-                    color = if (isDownbeat) accent.copy(alpha = alpha) else Color(0xFFB5A0C6).copy(alpha = alpha),
-                    start = Offset(x, centerY - barHeight / 2f),
-                    end = Offset(x, centerY + barHeight / 2f),
-                    strokeWidth = stroke,
-                    cap = StrokeCap.Round
+            // Wide, soft halo that blooms on every beat.
+            drawCircle(
+                brush = Brush.radialGradient(
+                    0f to hue.copy(alpha = 0.24f * glow),
+                    0.42f to hue.copy(alpha = 0.10f * glow),
+                    1f to Color.Transparent,
+                    center = center,
+                    radius = haloRadius
+                ),
+                radius = haloRadius,
+                center = center
+            )
+            // Horizontal light rays, brighter on the downbeat.
+            val rayAlpha = 0.10f + flash * 0.38f
+            drawLine(
+                brush = Brush.horizontalGradient(
+                    listOf(Color.Transparent, secondary.copy(alpha = rayAlpha), hue.copy(alpha = rayAlpha * 1.5f), Color.Transparent)
+                ),
+                start = Offset(size.width * 0.08f, center.y),
+                end = Offset(size.width * 0.92f, center.y),
+                strokeWidth = 2f + flash * 5f,
+                cap = StrokeCap.Round
+            )
+            // Outer ring and its beat-reactive glow.
+            drawCircle(
+                color = hue.copy(alpha = 0.16f + flash * 0.38f),
+                radius = beatRadius * 1.52f,
+                center = center,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5f + flash * 2f)
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    0f to Color.White.copy(alpha = 0.95f),
+                    0.22f to hue.copy(alpha = 0.88f),
+                    0.68f to secondary.copy(alpha = 0.24f + flash * 0.34f),
+                    1f to Color.Transparent,
+                    center = center,
+                    radius = beatRadius * 1.35f
+                ),
+                radius = beatRadius * 1.35f,
+                center = center
+            )
+            // A few orbiting light particles; deliberately fixed-count for low overhead.
+            for (index in 0 until 8) {
+                val angle = index * 0.7853982f + beatPhase * 0.9f
+                val orbit = beatRadius * (1.8f + (index % 2) * 0.35f)
+                val point = Offset(
+                    center.x + kotlin.math.cos(angle) * orbit,
+                    center.y + kotlin.math.sin(angle) * orbit * 0.48f
+                )
+                drawCircle(
+                    color = if (index % 2 == 0) secondary.copy(alpha = 0.42f + flash * 0.48f)
+                    else hue.copy(alpha = 0.38f + flash * 0.52f),
+                    radius = 1.5f + flash * 2.2f,
+                    center = point
+                )
+            }
+            // Downbeat accent: a subtle expanding ring.
+            if (isPlaying && flash > 0f) {
+                drawCircle(
+                    color = Color.White.copy(alpha = flash * 0.24f),
+                    radius = baseRadius * (1.65f + (1f - flash) * 0.85f),
+                    center = center,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1f + flash * 1.4f)
                 )
             }
         }
         Text(
-            if (isPlaying) "Visualizer follows the track tempo" else "Press play to animate with the beat",
+            if (isPlaying) "Light pulses on every beat · brighter on the downbeat" else "Press play to see the beat-reactive light",
             color = muted.copy(alpha = 0.82f),
             style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.padding(top = 6.dp)
         )
     }
 }
-
-private const val fortyBars = 40
+ = 40
