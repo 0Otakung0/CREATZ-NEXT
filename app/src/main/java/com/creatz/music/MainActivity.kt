@@ -1497,7 +1497,8 @@ private fun CREATZMainContent() {
                             if (release.notes.isNotBlank()) Text(release.notes, color = muted,
                                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
                             OutlinedButton(onClick = {
-                                val target = release.apkUrl ?: release.pageUrl                                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target))) }
+                                val target = release.apkUrl ?: release.pageUrl
+                                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target))) }
                             }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                                 Icon(Icons.Default.Download, null); Spacer(Modifier.width(8.dp))
                                 Text(if (release.apkUrl != null) "Download update" else "Open release page")
@@ -2282,4 +2283,3 @@ private fun BeatVisualizer(
         )
     }
 }
- = 40
