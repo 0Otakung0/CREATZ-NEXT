@@ -835,7 +835,7 @@ private fun CREATZMainContent() {
                         Surface(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp)
                                 .border(1.dp, glassBorder, RoundedCornerShape(20.dp)),
-                            color = Color(0xB82A2A38),
+                            color = Color(0xD01E202D),
                             shape = RoundedCornerShape(20.dp),
                             tonalElevation = 5.dp,
                             shadowElevation = 5.dp
@@ -891,7 +891,8 @@ private fun CREATZMainContent() {
                             }
                         }
                     }
-                    NavigationBar(containerColor = Color(0xB8171924), modifier = Modifier.border(1.dp, glassBorder, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))) {
+                    NavigationBar(containerColor = Color(0xC911121D), modifier = Modifier
+                        .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))) {
                     listOf("Home", "CREATZ", "Library", "Settings").forEachIndexed { i, label ->
                         val targetPage = when (i) { 0 -> 0; 1 -> 1; 2 -> 2; else -> 4 }
                         val icon = when (i) {
@@ -932,25 +933,77 @@ private fun CREATZMainContent() {
                 ).padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)
             ) {
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 28.dp),
+                    Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 25.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        Text("CREATZ", color = accent, fontWeight = FontWeight.Bold)
-                        Text("MUSIC IDEA STUDIO", color = muted, style = MaterialTheme.typography.labelSmall)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(42.dp)
+                                .background(
+                                    Brush.linearGradient(listOf(Color(0xFFFF9DBB), Color(0xFFB94F83), Color(0xFF573C78))),
+                                    RoundedCornerShape(14.dp)
+                                )
+                                .border(1.dp, Color.White.copy(alpha = 0.34f), RoundedCornerShape(14.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.GraphicEq, "CREATZ NEXT", tint = Color.White, modifier = Modifier.size(25.dp))
+                        }
+                        Column(Modifier.padding(start = 11.dp)) {
+                            Text("CREATZ NEXT", color = Color.White, fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 1.1.sp, style = MaterialTheme.typography.titleMedium)
+                            Text("MUSIC IDEA STUDIO", color = muted, style = MaterialTheme.typography.labelSmall,
+                                letterSpacing = 1.35.sp)
+                        }
                     }
-                    Icon(Icons.Default.GraphicEq, "Music studio", tint = muted)
+                    Surface(
+                        color = Color.White.copy(alpha = 0.07f),
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
+                    ) {
+                        Text("NEXT", color = Color(0xFFFFB0C8), style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
+                    }
                 }
                 when (page) {
                     0 -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 22.dp)) {
-                            Text("YOUR STUDIO", color = accent, style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                            Text("Make something\nthat feels like you.", style = MaterialTheme.typography.headlineLarge,
-                                fontWeight = FontWeight.ExtraBold, lineHeight = 38.sp)
-                            Text("Every sound starts somewhere. Keep it here.", color = muted,
-                                style = MaterialTheme.typography.bodyMedium)
+                        Box(
+                            Modifier.fillMaxWidth().padding(bottom = 22.dp)
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(Color(0xFF352437).copy(alpha = 0.92f), Color(0xFF1C1B2B).copy(alpha = 0.82f), Color(0xFF171A27).copy(alpha = 0.72f))
+                                    ),
+                                    RoundedCornerShape(28.dp)
+                                )
+                                .border(1.dp, Color.White.copy(alpha = 0.17f), RoundedCornerShape(28.dp))
+                        ) {
+                            Box(
+                                Modifier.align(Alignment.TopEnd).size(190.dp)
+                                    .background(
+                                        Brush.radialGradient(listOf(Color(0xFFFF8FB5).copy(alpha = 0.22f), Color.Transparent)),
+                                        RoundedCornerShape(100.dp)
+                                    )
+                            )
+                            Column(Modifier.padding(horizontal = 21.dp, vertical = 23.dp),
+                                verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.width(22.dp).height(2.dp).background(accent, RoundedCornerShape(2.dp)))
+                                    Text("  YOUR CREATIVE SPACE", color = Color(0xFFFFA8C3),
+                                        style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                                        letterSpacing = 1.7.sp)
+                                }
+                                Text("Make something\nthat feels like you.", style = MaterialTheme.typography.headlineLarge,
+                                    fontWeight = FontWeight.ExtraBold, lineHeight = 39.sp, letterSpacing = (-0.6).sp)
+                                Text("Ideas, demos and the journey behind every release.",
+                                    color = Color(0xFFC5C1CF), style = MaterialTheme.typography.bodyMedium)
+                                Row(verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(top = 5.dp)) {
+                                    Icon(Icons.Default.AutoAwesome, null, tint = accent, modifier = Modifier.size(15.dp))
+                                    Text("  YOUR NEXT GREAT IDEA STARTS HERE", color = Color.White.copy(alpha = 0.76f),
+                                        style = MaterialTheme.typography.labelSmall, letterSpacing = 0.8.sp)
+                                }
+                            }
                         }
                         Surface(modifier = Modifier.fillMaxWidth(), color = Color(0xB52D2538),
                             shape = RoundedCornerShape(26.dp), border = BorderStroke(1.dp, glassBorder)) {
