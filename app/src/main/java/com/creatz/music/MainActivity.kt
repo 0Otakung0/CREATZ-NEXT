@@ -13,6 +13,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -30,6 +32,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -56,10 +59,11 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 
-private val bg = Color(0xFF101013)
-private val card = Color(0xFF1D1D23)
-private val muted = Color(0xFF9B9BA5)
-private val accent = Color(0xFFCE82A0)
+private val bg = Color(0xFF090A12)
+private val card = Color(0xA8232633)
+private val muted = Color(0xFFB0B2C0)
+private val accent = Color(0xFFFF7FA8)
+private val glassBorder = Color.White.copy(alpha = 0.12f)
 
 private val releaseStages = listOf("Concept", "Writing", "Recording", "Mixing", "Mastering", "Completed")
 private val trackStages = listOf("Idea", "Writing", "Recording", "Mixing", "Mastered")
@@ -829,8 +833,9 @@ private fun CREATZMainContent() {
                     }.firstOrNull { it.third.uri == activeDemoUri }
                     if (activeDemo != null) {
                         Surface(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
-                            color = Color(0xFF211E26),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp)
+                                .border(1.dp, glassBorder, RoundedCornerShape(20.dp)),
+                            color = Color(0xB82A2A38),
                             shape = RoundedCornerShape(20.dp),
                             tonalElevation = 5.dp,
                             shadowElevation = 5.dp
@@ -881,12 +886,12 @@ private fun CREATZMainContent() {
                                     progress = { if (playerDuration > 0) (playerPosition.toFloat() / playerDuration).coerceIn(0f, 1f) else 0f },
                                     modifier = Modifier.fillMaxWidth().height(3.dp),
                                     color = accent,
-                                    trackColor = Color(0xFF39333D)
+                                    trackColor = Color(0x665C5364)
                                 )
                             }
                         }
                     }
-                    NavigationBar(containerColor = card) {
+                    NavigationBar(containerColor = Color(0xB8171924), modifier = Modifier.border(1.dp, glassBorder, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))) {
                     listOf("Home", "CREATZ", "Library", "Settings").forEachIndexed { i, label ->
                         val targetPage = when (i) { 0 -> 0; 1 -> 1; 2 -> 2; else -> 4 }
                         val icon = when (i) {
@@ -902,7 +907,7 @@ private fun CREATZMainContent() {
                             label = { Text(label) },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = accent, selectedTextColor = accent,
-                                indicatorColor = Color(0xFF3A2933),
+                                indicatorColor = Color(0x887D4966),
                                 unselectedIconColor = muted, unselectedTextColor = muted
                             )
                         )
@@ -920,8 +925,11 @@ private fun CREATZMainContent() {
             }
         ) { pad ->
             Column(
-                Modifier.fillMaxSize().padding(pad)
-                    .verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFF11111D), Color(0xFF090A12), Color(0xFF11101A))
+                    )
+                ).padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)
             ) {
                 Row(
                     Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 28.dp),
@@ -944,8 +952,8 @@ private fun CREATZMainContent() {
                             Text("Every sound starts somewhere. Keep it here.", color = muted,
                                 style = MaterialTheme.typography.bodyMedium)
                         }
-                        Surface(modifier = Modifier.fillMaxWidth(), color = Color(0xFF251D29),
-                            shape = RoundedCornerShape(26.dp)) {
+                        Surface(modifier = Modifier.fillMaxWidth(), color = Color(0xB52D2538),
+                            shape = RoundedCornerShape(26.dp), border = BorderStroke(1.dp, glassBorder)) {
                             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
@@ -1045,7 +1053,7 @@ private fun CREATZMainContent() {
                             "02" to ("Shape each song" to "Set the track stage, BPM, key, lyrics and production notes."),
                             "03" to ("Collect every version" to "Add demos, compare A/B and keep the creative process together.")
                         ).forEach { step ->
-                            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).background(card, RoundedCornerShape(18.dp)).padding(16.dp),
+                            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).background(card, RoundedCornerShape(18.dp)).border(1.dp, glassBorder, RoundedCornerShape(18.dp)).padding(16.dp),
                                 verticalAlignment = Alignment.Top) {
                                 Text(step.first, color = accent, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge)
                                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
@@ -1150,7 +1158,7 @@ private fun CREATZMainContent() {
                                 if (song.demos.isEmpty()) Placeholder("No demos yet", "Add an audio file to start building versions of this song.")
                                 song.demos.forEachIndexed { versionIndex, demo ->
                                     Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)
-                                        .background(card, RoundedCornerShape(16.dp)).padding(14.dp)) {
+                                        .background(card, RoundedCornerShape(16.dp)).border(1.dp, glassBorder, RoundedCornerShape(16.dp)).padding(14.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(Icons.Default.AudioFile, null, tint = accent, modifier = Modifier.size(22.dp))
                                             Column(Modifier.weight(1f).padding(start = 10.dp)) {
@@ -1243,7 +1251,7 @@ private fun CREATZMainContent() {
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Surface(color = Color(0xFF2A202A), shape = RoundedCornerShape(50)) {
+                                        Surface(color = Color(0xA83A2B3B), shape = RoundedCornerShape(50)) {
                                             Text("Stage · ${project.stage}", color = accent,
                                                 style = MaterialTheme.typography.labelMedium,
                                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
@@ -1260,7 +1268,7 @@ private fun CREATZMainContent() {
                                 if (project.songs.isEmpty()) Placeholder("No tracks yet", "Add a track to start collecting demo versions.")
                                 project.songs.forEachIndexed { index, track ->
                                     Row(
-                                        Modifier.fillMaxWidth().padding(bottom = 9.dp).background(card, RoundedCornerShape(16.dp))
+                                        Modifier.fillMaxWidth().padding(bottom = 9.dp).background(card, RoundedCornerShape(16.dp)).border(1.dp, glassBorder, RoundedCornerShape(16.dp))
                                             .clickable { selectedTrack = index }.padding(14.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -1336,7 +1344,7 @@ private fun CREATZMainContent() {
                         backupMessage?.let { Text(it, color = accent, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 8.dp)) }
                         Spacer(Modifier.height(12.dp))
                         Heading("About")
-                        Column(Modifier.fillMaxWidth().background(card, RoundedCornerShape(16.dp)).padding(16.dp)) {
+                        Column(Modifier.fillMaxWidth().background(card, RoundedCornerShape(16.dp)).border(1.dp, glassBorder, RoundedCornerShape(16.dp)).padding(16.dp)) {
                             Text("CREATZ", fontWeight = FontWeight.Bold, color = accent)
                             Text("Music Idea Studio • 0.1-demo", color = muted,
                                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
@@ -1872,7 +1880,7 @@ private fun SettingPreference(
 ) {
     Row(
         Modifier.fillMaxWidth().padding(bottom = 10.dp)
-            .background(card, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 14.dp),
+            .background(card, RoundedCornerShape(16.dp)).border(1.dp, glassBorder, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
@@ -1887,7 +1895,7 @@ private fun SettingPreference(
 @Composable
 private fun PlayerInfoTile(modifier: Modifier, label: String, value: String) {
     Column(
-        modifier.background(card, RoundedCornerShape(16.dp)).padding(16.dp)
+        modifier.background(card, RoundedCornerShape(16.dp)).border(1.dp, glassBorder, RoundedCornerShape(16.dp)).padding(16.dp)
     ) {
         Text(label, color = muted, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
         Text(value, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
@@ -1904,7 +1912,7 @@ private fun Heading(text: String) {
 private fun Placeholder(title: String, body: String) {
     Column(
         Modifier.fillMaxWidth().padding(bottom = 14.dp)
-            .background(card, RoundedCornerShape(18.dp)).padding(18.dp)
+            .background(card, RoundedCornerShape(18.dp)).border(1.dp, glassBorder, RoundedCornerShape(18.dp)).padding(18.dp)
     ) {
         Text(title, fontWeight = FontWeight.SemiBold)
         Text(body, color = muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
@@ -1929,7 +1937,7 @@ private fun CoverArt(uri: String, modifier: Modifier = Modifier) {
 private fun ProjectRow(p: Project, index: Int, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(bottom = 14.dp)
-            .background(card, RoundedCornerShape(18.dp)).clickable { onClick() }.padding(14.dp),
+            .background(card, RoundedCornerShape(18.dp)).border(1.dp, glassBorder, RoundedCornerShape(18.dp)).clickable { onClick() }.padding(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         CoverArt(p.coverUri, Modifier.size(62.dp))
