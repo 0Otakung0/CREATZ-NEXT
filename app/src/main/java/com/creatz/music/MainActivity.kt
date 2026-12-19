@@ -65,6 +65,52 @@ private val muted = Color(0xFFB0B2C0)
 private val accent = Color(0xFFFF7FA8)
 private val glassBorder = Color.White.copy(alpha = 0.12f)
 
+private data class ReleaseUpdate(
+    val tag: String, val title: String, val notes: String,
+    val pageUrl: String, val apkUrl: String?, val isNewer: Boolean
+)
+private val updateExecutor = Executors.newSingleThreadExecutor()
+private fun compareVersions(first: String, second: String): Int {
+    fun parts(value: String) = value.trim().removePrefix("v").substringBefore("-")
+        .split(".").map { it.toIntOrNull() ?: 0 }
+    val a = parts(first); val b = parts(second)
+    for (i in 0 until maxOf(a.size, b.size)) {
+        val diff = (a.getOrElse(i) { 0 }).compareTo(b.getOrElse(i) { 0 })
+        if (diff != 0) return diff
+    }
+    return 0
+}
+private fun checkForCreatzUpdate(currentVersion: String, onResult: (Result<ReleaseUpdate>) -> Unit) {
+    updateExecutor.execute {
+        val result = runCatching {
+            val connection = (java.net.URL("https://api.github.com/repos/0Otakung0/CREATZ-NEXT/releases/latest")
+                .openConnection() as java.net.HttpURLConnection).apply {
+                requestMethod = "GET"; connectTimeout = 9000; readTimeout = 9000
+                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("User-Agent", "CREATZ-NEXT-Android")
+            }
+            try {
+                if (connection.responseCode !in 200..299) error("GitHub returned HTTP ${connection.responseCode}")
+                val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                val tag = json.optString("tag_name")
+                if (tag.isBlank()) error("Release tag is missing")
+                val assets = json.optJSONArray("assets") ?: JSONArray()
+                var apkUrl: String? = null
+                for (i in 0 until assets.length()) {
+                    val asset = assets.optJSONObject(i) ?: continue
+                    if (asset.optString("name").endsWith(".apk", true)) {
+                        apkUrl = asset.optString("browser_download_url").takeIf { it.startsWith("https://") }
+                        break
+                    }
+                }
+                ReleaseUpdate(tag, json.optString("name").ifBlank { tag },
+                    json.optString("body").take(1800), json.optString("html_url"),
+                    apkUrl, compareVersions(tag, currentVersion) > 0)
+            } finally { connection.disconnect() }
+        }
+        Handler(Looper.getMainLooper()).post { onResult(result) }
+    }
+}
 private val releaseStages = listOf("Concept", "Writing", "Recording", "Mixing", "Mastering", "Completed")
 private val trackStages = listOf("Idea", "Writing", "Recording", "Mixing", "Mastered")
 
@@ -513,6 +559,9 @@ private fun CREATZMainContent() {
 
     var backupBusy by remember { mutableStateOf(false) }
     var backupMessage by remember { mutableStateOf<String?>(null) }
+    var updateChecking by remember { mutableStateOf(false) }
+    var updateMessage by remember { mutableStateOf("Check whether a new version is available.") }
+    var latestUpdate by remember { mutableStateOf<ReleaseUpdate?>(null) }
     var showRestoreConfirm by remember { mutableStateOf(false) }
     var showEditz by remember { mutableStateOf(false) }
     var editReleaseName by remember { mutableStateOf("") }
@@ -1396,6 +1445,52 @@ private fun CREATZMainContent() {
                         if (backupBusy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
                         backupMessage?.let { Text(it, color = accent, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 8.dp)) }
                         Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(12.dp))
+                        Heading("App updates")
+                        Text(updateMessage, color = muted, style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
+                        Button(onClick = {
+                            updateChecking = true
+                            updateMessage = "Checking GitHub Releases…"
+                            val currentVersion = runCatching {
+                                ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "0.1.0"
+                            }.getOrDefault("0.1.0")
+                            checkForCreatzUpdate(currentVersion) { result ->
+                                updateChecking = false
+                                result.onSuccess { release ->
+                                    latestUpdate = release
+                                    updateMessage = when {
+                                        !release.isNewer -> "You're up to date · $currentVersion"
+                                        release.apkUrl == null -> "Version ${release.tag} is available, but its APK hasn't been attached yet."
+                                        else -> "Update available · ${release.title}"
+                                    }
+                                }.onFailure {
+                                    updateMessage = "Couldn't check for updates. Check your connection and try again."
+                                }
+                            }
+                        }, enabled = !updateChecking, modifier = Modifier.fillMaxWidth()) {
+                            if (updateChecking) {
+                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+                                Spacer(Modifier.width(8.dp))
+                            } else {
+                                Icon(Icons.Default.SystemUpdate, null); Spacer(Modifier.width(8.dp))
+                            }
+                            Text(if (updateChecking) "Checking…" else "Check for updates")
+                        }
+                        latestUpdate?.takeIf { it.isNewer }?.let { release ->
+                            if (release.notes.isNotBlank()) Text(release.notes, color = muted,
+                                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+                            OutlinedButton(onClick = {
+                                val target = release.apkUrl ?: release.pageUrl
+                                runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target))) }
+                            }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                                Icon(Icons.Default.Download, null); Spacer(Modifier.width(8.dp))
+                                Text(if (release.apkUrl != null) "Download update" else "Open release page")
+                            }
+                            Text("Android will ask you to confirm installation. Updates must use the same app-signing key as your installed copy.",
+                                color = muted, style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(top = 6.dp))
+                        }
                         Heading("About")
                         Column(Modifier.fillMaxWidth().background(card, RoundedCornerShape(16.dp)).border(1.dp, glassBorder, RoundedCornerShape(16.dp)).padding(16.dp)) {
                             Text("CREATZ", fontWeight = FontWeight.Bold, color = accent)
