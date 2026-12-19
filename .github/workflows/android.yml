@@ -1,5 +1,8 @@
 name: Android Build
 
+permissions:
+  contents: write
+
 concurrency:
   group: android-build-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -7,6 +10,7 @@ concurrency:
 on:
   push:
     branches: [main, "work/**", "next/**"]
+    tags: ["v*"]
   workflow_dispatch:
 
 jobs:
