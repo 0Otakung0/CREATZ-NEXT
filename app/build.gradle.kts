@@ -72,6 +72,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("com.mpatric:mp3agic:0.9.1")
+    implementation("io.github.adrielggmotion.beatweave:analysis:0.10.0")
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-session:1.5.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
