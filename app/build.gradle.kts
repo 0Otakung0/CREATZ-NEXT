@@ -7,7 +7,7 @@ plugins {
 val ciVersionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
 val ciVersionName = System.getenv("CREATZ_VERSION_NAME") ?: "0.1.$ciVersionCode"
 val hasPersistentSigningKey = !System.getenv("CREATZ_KEYSTORE_PATH").isNullOrBlank()
-val media3Version = "1.11.1"
+val media3Version = "1.5.1"
 
 android {
     namespace = "com.creatz.music"
