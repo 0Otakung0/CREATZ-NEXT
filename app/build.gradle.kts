@@ -7,6 +7,7 @@ plugins {
 val ciVersionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
 val ciVersionName = System.getenv("CREATZ_VERSION_NAME") ?: "0.1.$ciVersionCode"
 val hasPersistentSigningKey = !System.getenv("CREATZ_KEYSTORE_PATH").isNullOrBlank()
+val media3Version = "1.11.1"
 
 android {
     namespace = "com.creatz.music"
@@ -73,8 +74,8 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("com.mpatric:mp3agic:0.9.1")
     implementation("io.github.adrielggmotion.beatweave:analysis:0.10.0")
-    implementation("androidx.media3:media3-exoplayer:1.5.1")
-    implementation("androidx.media3:media3-session:1.5.1")
+    implementation("androidx.media3:media3-exoplayer:$media3Version")
+    implementation("androidx.media3:media3-session:$media3Version")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
 }
