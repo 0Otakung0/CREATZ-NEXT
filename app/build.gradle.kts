@@ -5,7 +5,7 @@ plugins {
 }
 
 val ciVersionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-val ciVersionName = "0.1.$ciVersionCode"
+val ciVersionName = System.getenv("CREATZ_VERSION_NAME") ?: "0.1.$ciVersionCode"
 val hasPersistentSigningKey = !System.getenv("CREATZ_KEYSTORE_PATH").isNullOrBlank()
 
 android {
