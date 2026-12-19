@@ -17,16 +17,20 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
 
-        val player = ExoPlayer.Builder(this).build().apply {
-            setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-                    .build(),
-                true
-            )
-            setHandleAudioBecomingNoisy(true)
-        }
+        val musicAudioAttributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+            .build()
+
+        val player = ExoPlayer.Builder(this)
+            // Let Android manage audio focus and pause/duck playback appropriately.
+            .setAudioAttributes(musicAudioAttributes, true)
+            // Pause automatically when headphones or a Bluetooth route disconnects.
+            .setHandleAudioBecomingNoisy(true)
+            // Keep local playback stable while the screen is off; ExoPlayer releases
+            // the wake lock when playback is paused or stopped.
+            .setWakeMode(C.WAKE_MODE_LOCAL)
+            .build()
 
         mediaSession = MediaSession.Builder(this, player)
             .setId("CREATZ_PLAYBACK")
