@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
@@ -942,7 +943,10 @@ private fun CREATZMainContent() {
                         }
                     }
                     NavigationBar(containerColor = Color(0x8C202332), modifier = Modifier
-                        .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))) {
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 9.dp)
+                        .clip(RoundedCornerShape(28.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(28.dp))) {
                     listOf("Home", "CREATZ", "Library", "Settings").forEachIndexed { i, label ->
                         val targetPage = when (i) { 0 -> 0; 1 -> 1; 2 -> 2; else -> 4 }
                         val icon = when (i) {
