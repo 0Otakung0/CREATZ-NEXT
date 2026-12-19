@@ -60,10 +60,11 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 
 private val bg = Color(0xFF090A12)
-private val card = Color(0xA8232633)
+private val card = Color(0x702C3040)
 private val muted = Color(0xFFB0B2C0)
 private val accent = Color(0xFFFF7FA8)
-private val glassBorder = Color.White.copy(alpha = 0.12f)
+private val glassBorder = Color.White.copy(alpha = 0.19f)
+private val glassFill = Brush.linearGradient(listOf(Color(0xAA343A4A), Color(0x77302B40), Color(0x66202735)))
 
 private data class ReleaseUpdate(
     val tag: String, val title: String, val notes: String,
@@ -884,7 +885,7 @@ private fun CREATZMainContent() {
                         Surface(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp)
                                 .border(1.dp, glassBorder, RoundedCornerShape(20.dp)),
-                            color = Color(0xD01E202D),
+                            color = Color(0xA8242938),
                             shape = RoundedCornerShape(20.dp),
                             tonalElevation = 5.dp,
                             shadowElevation = 5.dp
@@ -940,7 +941,7 @@ private fun CREATZMainContent() {
                             }
                         }
                     }
-                    NavigationBar(containerColor = Color(0xC911121D), modifier = Modifier
+                    NavigationBar(containerColor = Color(0x8C202332), modifier = Modifier
                         .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))) {
                     listOf("Home", "CREATZ", "Library", "Settings").forEachIndexed { i, label ->
                         val targetPage = when (i) { 0 -> 0; 1 -> 1; 2 -> 2; else -> 4 }
@@ -977,7 +978,7 @@ private fun CREATZMainContent() {
             Column(
                 Modifier.fillMaxSize().background(
                     Brush.verticalGradient(
-                        listOf(Color(0xFF11111D), Color(0xFF090A12), Color(0xFF11101A))
+                        listOf(Color(0xFF171827), Color(0xFF090A12), Color(0xFF171321))
                     )
                 ).padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)
             ) {
@@ -1021,7 +1022,7 @@ private fun CREATZMainContent() {
                             Modifier.fillMaxWidth().padding(bottom = 22.dp)
                                 .background(
                                     Brush.linearGradient(
-                                        listOf(Color(0xFF352437).copy(alpha = 0.92f), Color(0xFF1C1B2B).copy(alpha = 0.82f), Color(0xFF171A27).copy(alpha = 0.72f))
+                                        listOf(Color(0xFF62435B).copy(alpha = 0.70f), Color(0xFF34334D).copy(alpha = 0.66f), Color(0xFF252D40).copy(alpha = 0.58f))
                                     ),
                                     RoundedCornerShape(28.dp)
                                 )
@@ -1155,7 +1156,7 @@ private fun CREATZMainContent() {
                             "02" to ("Shape each song" to "Set the track stage, BPM, key, lyrics and production notes."),
                             "03" to ("Collect every version" to "Add demos, compare A/B and keep the creative process together.")
                         ).forEach { step ->
-                            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).background(card, RoundedCornerShape(18.dp)).border(1.dp, glassBorder, RoundedCornerShape(18.dp)).padding(16.dp),
+                            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).background(glassFill, RoundedCornerShape(18.dp)).border(1.dp, glassBorder, RoundedCornerShape(18.dp)).padding(16.dp),
                                 verticalAlignment = Alignment.Top) {
                                 Text(step.first, color = accent, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge)
                                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
@@ -1260,7 +1261,7 @@ private fun CREATZMainContent() {
                                 if (song.demos.isEmpty()) Placeholder("No demos yet", "Add an audio file to start building versions of this song.")
                                 song.demos.forEachIndexed { versionIndex, demo ->
                                     Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)
-                                        .background(card, RoundedCornerShape(16.dp)).border(1.dp, glassBorder, RoundedCornerShape(16.dp)).padding(14.dp)) {
+                                        .background(glassFill, RoundedCornerShape(16.dp)).border(1.dp, glassBorder, RoundedCornerShape(16.dp)).padding(14.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(Icons.Default.AudioFile, null, tint = accent, modifier = Modifier.size(22.dp))
                                             Column(Modifier.weight(1f).padding(start = 10.dp)) {
