@@ -1,0 +1,9 @@
+[package]
+name = "creatz-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "creatz_core"
+path = "src/lib.rs"
