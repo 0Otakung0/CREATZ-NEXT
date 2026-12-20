@@ -245,7 +245,7 @@ pub fn spectral_bands_pcm_bytes(
         let mut q1 = 0.0_f32;
         let mut q2 = 0.0_f32;
         for sample in &samples {
-            let q0 = sample * 1.0 + coefficient * q1 - q2;
+            let q0 = *sample + coefficient * q1 - q2;
             q2 = q1;
             q1 = q0;
         }
