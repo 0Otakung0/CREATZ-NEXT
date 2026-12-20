@@ -1098,10 +1098,13 @@ private fun CREATZMainContent() {
                         stopPlayback()
                         backupBusy = false
                         backupMessage = "Restore complete. ${projects.size} release(s) recovered. $missingAudioFiles demo(s) need audio and $missingCoverImages cover image(s) need to be re-selected."
+                        // Stop the old player before removing media from the previous restore.
+                        backupExecutor.execute {
+                            ctx.filesDir.listFiles()?.filter {
+                                it.isDirectory && it.name.startsWith("creatz_restore_") && it != restoreDirectory
+                            }?.forEach { it.deleteRecursively() }
+                        }
                     }
-                    ctx.filesDir.listFiles()?.filter {
-                        it.isDirectory && it.name.startsWith("creatz_restore_") && it != restoreDirectory
-                    }?.forEach { it.deleteRecursively() }
                 } catch (error: Exception) {
                     restoreDirectory?.deleteRecursively()
                     mainHandler.post {
