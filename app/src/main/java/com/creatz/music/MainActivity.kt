@@ -206,7 +206,7 @@ private fun parseProjects(json: String): List<Project> = runCatching {
             },
             coverUri = p.optString("coverUri"),
             moodboard = p.optString("moodboard"),
-            kind = p.optString("kind", "Album").let { if (it == "Single") "Single" else "Album" },
+            kind = p.optString("kind", "Album").ifBlank { "Album" },
             stage = p.optString("stage", "Concept").ifBlank { "Concept" },
             coverBackupPath = p.optString("coverBackupPath"),
             id = p.optString("id")
