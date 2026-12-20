@@ -282,7 +282,7 @@ pub fn spectral_bands_pcm_bytes(
 
 #[no_mangle]
 pub extern "system" fn Java_com_creatz_music_RustAudioBridge_nativeAnalyzePcmBuffer(
-    mut env: JNIEnv,
+    env: JNIEnv,
     _this: JObject,
     pcm_buffer: JObject,
     bytes_per_sample: i32,
@@ -313,7 +313,7 @@ pub extern "system" fn Java_com_creatz_music_RustAudioBridge_nativeAnalyzePcmBuf
 /// JNI smoke-test entry point. Kotlin passes a bounded mono/stereo float block and receives 32 RMS slices.
 #[no_mangle]
 pub extern "system" fn Java_com_creatz_music_RustAudioBridge_nativeAnalyzePcm(
-    mut env: JNIEnv,
+    env: JNIEnv,
     _class: JClass,
     samples: JFloatArray,
     channels: i32,
