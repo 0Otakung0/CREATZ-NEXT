@@ -711,6 +711,22 @@ private fun CREATZMainContent() {
         save()
     }
 
+    fun cleanupUnusedAudioReferences(candidateUris: Set<String>) {
+        val unusedUris = candidateUris.filter { uri ->
+            projects.none { release ->
+                release.songs.any { track -> track.demos.any { demo -> demo.uri == uri } }
+            }
+        }
+        unusedUris.forEach { uri ->
+            if (activeDemoUri == uri) stopPlayback()
+            if (selectedPlayerUri == uri) selectedPlayerUri = null
+            if (compareA == uri) compareA = null
+            if (compareB == uri) compareB = null
+            analysisResults.remove(uri)
+            analysisStates.remove(uri)
+        }
+    }
+
     fun deleteDemo(demoId: String): Boolean {
         if (demoId.isBlank()) return false
         val matches = projects.flatMap { release ->
@@ -737,12 +753,7 @@ private fun CREATZMainContent() {
             }
             save()
         }
-        if (activeDemoUri == demo.uri) stopPlayback()
-        if (selectedPlayerUri == demo.uri) selectedPlayerUri = null
-        if (compareA == demo.uri) compareA = null
-        if (compareB == demo.uri) compareB = null
-        analysisResults.remove(demo.uri)
-        analysisStates.remove(demo.uri)
+        cleanupUnusedAudioReferences(setOf(demo.uri))
         return true
     }
 
@@ -755,6 +766,7 @@ private fun CREATZMainContent() {
             return false
         }
         val track = matches.single()
+        val removedTrackIndex = release.songs.indexOfFirst { it.id == trackId }
         val removedByRust = applyRustLibraryMutation(
             operation = "remove_track",
             releaseId = release.id,
@@ -770,20 +782,12 @@ private fun CREATZMainContent() {
             }
             save()
         }
-        val removedUris = track.demos.map { it.uri }.toSet()
-        if (activeDemoUri?.let { it in removedUris } == true) stopPlayback()
-        if (selectedPlayerUri?.let { it in removedUris } == true) selectedPlayerUri = null
-        if (compareA?.let { it in removedUris } == true) compareA = null
-        if (compareB?.let { it in removedUris } == true) compareB = null
-        removedUris.forEach { uri ->
-            analysisResults.remove(uri)
-            analysisStates.remove(uri)
-        }
+        cleanupUnusedAudioReferences(track.demos.map { it.uri }.toSet())
         if (selectedTrack >= 0) {
-            val currentTracks = projects.getOrNull(opened)?.songs.orEmpty()
             selectedTrack = when {
-                currentTracks.none { it.id == trackId } -> -1
-                else -> currentTracks.indexOfFirst { it.id == trackId }.coerceAtLeast(-1)
+                selectedTrack == removedTrackIndex -> -1
+                removedTrackIndex in 0 until selectedTrack -> selectedTrack - 1
+                else -> selectedTrack
             }
         }
         return true
@@ -807,14 +811,7 @@ private fun CREATZMainContent() {
             projects = projects.filterNot { it.id == releaseId }
             save()
         }
-        if (activeDemoUri?.let { it in removedUris } == true) stopPlayback()
-        if (selectedPlayerUri?.let { it in removedUris } == true) selectedPlayerUri = null
-        if (compareA?.let { it in removedUris } == true) compareA = null
-        if (compareB?.let { it in removedUris } == true) compareB = null
-        removedUris.forEach { uri ->
-            analysisResults.remove(uri)
-            analysisStates.remove(uri)
-        }
+        cleanupUnusedAudioReferences(removedUris)
         if (wasOpen) {
             opened = -1
             selectedTrack = -1
