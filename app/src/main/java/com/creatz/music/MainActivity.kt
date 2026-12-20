@@ -702,7 +702,7 @@ private fun CREATZMainContent() {
         if (compareB == demo.uri) compareB = null
         analysisResults.remove(demo.uri)
         analysisStates.remove(demo.uri)
-        true
+        return true
     }
 
     fun startAnalysis(uri: String, showDialog: Boolean = true) {
