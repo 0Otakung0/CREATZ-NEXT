@@ -679,6 +679,54 @@ private fun CREATZMainContent() {
         return true
     }
 
+    fun cleanupUnusedMediaReferences(candidateUris: Set<String>) {
+        val unusedUris = candidateUris.filter { uri ->
+            projects.none { release ->
+                release.coverUri == uri ||
+                    release.songs.any { track -> track.demos.any { demo -> demo.uri == uri } }
+            }
+        }
+        unusedUris.forEach { uri ->
+            if (activeDemoUri == uri) stopPlayback()
+            if (selectedPlayerUri == uri) selectedPlayerUri = null
+            if (compareA == uri) compareA = null
+            if (compareB == uri) compareB = null
+            analysisResults.remove(uri)
+            analysisStates.remove(uri)
+
+            // Only delete files created by CREATZ Restore. External content:// URIs
+            // and arbitrary file:// URIs selected by the user are never touched.
+            val parsed = runCatching { Uri.parse(uri) }.getOrNull()
+            if (parsed?.scheme == "file") {
+                val candidate = parsed.path?.let(::File)
+                if (candidate != null) {
+                    backupExecutor.execute {
+                        val file = runCatching { candidate.canonicalFile }.getOrNull() ?: return@execute
+                        val managedRoot = ctx.filesDir.listFiles()?.firstOrNull { root ->
+                            root.isDirectory && root.name.startsWith("creatz_restore_") &&
+                                runCatching {
+                                    file.path.startsWith(root.canonicalPath + File.separator)
+                                }.getOrDefault(false)
+                        } ?: return@execute
+
+                        if (file.isFile) file.delete()
+                        fun pruneEmptyDirectories(directory: File) {
+                            directory.listFiles()?.filter { it.isDirectory }?.forEach(::pruneEmptyDirectories)
+                            if (directory != managedRoot && directory.isDirectory &&
+                                directory.listFiles()?.isEmpty() == true) {
+                                directory.delete()
+                            }
+                        }
+                        pruneEmptyDirectories(managedRoot)
+                        if (managedRoot.isDirectory && managedRoot.listFiles()?.isEmpty() == true) {
+                            managedRoot.delete()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fun updateDemo(demoId: String, transform: (DemoVersion) -> DemoVersion) {
         if (demoId.isBlank()) return
         val matches = projects.flatMap { project ->
@@ -702,7 +750,10 @@ private fun CREATZMainContent() {
             trackId = song.id,
             entityJson = demoJson
         )
-        if (applied) return
+        if (applied) {
+            cleanupUnusedMediaReferences(setOf(demo.uri))
+            return
+        }
         projects = projects.map { release ->
             release.copy(songs = release.songs.map { track ->
                 track.copy(demos = track.demos.map { item -> if (item.id == demoId) updated else item })
@@ -711,23 +762,7 @@ private fun CREATZMainContent() {
         save()
     }
 
-    fun cleanupUnusedAudioReferences(candidateUris: Set<String>) {
-        val unusedUris = candidateUris.filter { uri ->
-            projects.none { release ->
-                release.songs.any { track -> track.demos.any { demo -> demo.uri == uri } }
-            }
-        }
-        unusedUris.forEach { uri ->
-            if (activeDemoUri == uri) stopPlayback()
-            if (selectedPlayerUri == uri) selectedPlayerUri = null
-            if (compareA == uri) compareA = null
-            if (compareB == uri) compareB = null
-            analysisResults.remove(uri)
-            analysisStates.remove(uri)
-        }
-    }
-
-    fun deleteDemo(demoId: String): Boolean {
+(demoId: String): Boolean {
         if (demoId.isBlank()) return false
         val matches = projects.flatMap { release ->
             release.songs.flatMap { track ->
@@ -753,7 +788,7 @@ private fun CREATZMainContent() {
             }
             save()
         }
-        cleanupUnusedAudioReferences(setOf(demo.uri))
+        cleanupUnusedMediaReferences(setOf(demo.uri))
         return true
     }
 
@@ -784,7 +819,7 @@ private fun CREATZMainContent() {
             }
             save()
         }
-        cleanupUnusedAudioReferences(track.demos.map { it.uri }.toSet())
+        cleanupUnusedMediaReferences(track.demos.map { it.uri }.toSet())
         if (selectedTrack >= 0) {
             selectedTrack = when {
                 selectedTrack == removedTrackIndex -> -1
@@ -804,7 +839,7 @@ private fun CREATZMainContent() {
         }
         val release = matches.single()
         val wasOpen = projects.getOrNull(opened)?.id == releaseId
-        val removedUris = release.songs.flatMap { it.demos }.map { it.uri }.toSet()
+        val removedUris = (release.songs.flatMap { it.demos }.map { it.uri } + release.coverUri).toSet()
         val removedByRust = applyRustLibraryMutation(
             operation = "remove_release",
             releaseId = release.id
@@ -813,7 +848,7 @@ private fun CREATZMainContent() {
             projects = projects.filterNot { it.id == releaseId }
             save()
         }
-        cleanupUnusedAudioReferences(removedUris)
+        cleanupUnusedMediaReferences(removedUris)
         if (wasOpen) {
             opened = -1
             selectedTrack = -1
@@ -1978,6 +2013,7 @@ private fun CREATZMainContent() {
                                 projects = projects.toMutableList().also { it[opened] = updated }
                                 save()
                             }
+                            cleanupUnusedMediaReferences(setOf(current.coverUri))
                         }
                         showEditz = false
                     }) { Text("Save") }
