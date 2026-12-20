@@ -187,7 +187,7 @@ private fun parseProjects(json: String): List<Project> = runCatching {
                             backupPath = d.optString("backupPath"),
                             id = d.optString("id")
                         )
-                    }.filter { it.uri.isNotBlank() }
+                    }
                 } else {
                     val legacy = s.optString("audio")
                     if (legacy.isNotBlank()) listOf(DemoVersion("Original demo", legacy)) else emptyList()
