@@ -389,6 +389,8 @@ private fun CREATZMainContent() {
     var showDeleteDemoConfirm by remember { mutableStateOf(false) }
     var pendingDeleteTrackId by remember { mutableStateOf<String?>(null) }
     var showDeleteTrackConfirm by remember { mutableStateOf(false) }
+    var pendingDeleteReleaseId by remember { mutableStateOf<String?>(null) }
+    var showDeleteReleaseConfirm by remember { mutableStateOf(false) }
     var compareA by remember { mutableStateOf<String?>(null) }
     var compareB by remember { mutableStateOf<String?>(null) }
     var editingTrack by remember { mutableIntStateOf(-1) }
@@ -747,7 +749,40 @@ private fun CREATZMainContent() {
                 else -> currentTracks.indexOfFirst { it.id == trackId }.coerceAtLeast(-1)
             }
         }
-        true
+        return true
+    }
+
+    fun deleteRelease(releaseId: String): Boolean {
+        if (releaseId.isBlank()) return false
+        val matches = projects.filter { it.id == releaseId }
+        if (matches.size != 1) {
+            android.util.Log.w("CREATZ", "Skipped release deletion: expected one stable ID match, found ${matches.size}.")
+            return false
+        }
+        val release = matches.single()
+        val wasOpen = projects.getOrNull(opened)?.id == releaseId
+        val removedUris = release.songs.flatMap { it.demos }.map { it.uri }.toSet()
+        val removedByRust = applyRustLibraryMutation(
+            operation = "remove_release",
+            releaseId = release.id
+        )
+        if (!removedByRust) {
+            projects = projects.filterNot { it.id == releaseId }
+            save()
+        }
+        if (activeDemoUri?.let { it in removedUris } == true) stopPlayback()
+        if (selectedPlayerUri?.let { it in removedUris } == true) selectedPlayerUri = null
+        if (compareA?.let { it in removedUris } == true) compareA = null
+        if (compareB?.let { it in removedUris } == true) compareB = null
+        removedUris.forEach { uri ->
+            analysisResults.remove(uri)
+            analysisStates.remove(uri)
+        }
+        if (wasOpen) {
+            opened = -1
+            selectedTrack = -1
+        }
+        return true
     }
 
     fun startAnalysis(uri: String, showDialog: Boolean = true) {
@@ -1860,7 +1895,53 @@ private fun CREATZMainContent() {
                         showEditz = false
                     }) { Text("Save") }
                 },
-                dismissButton = { TextButton(onClick = { showEditz = false }) { Text("Cancel") } }
+                dismissButton = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(
+                            onClick = {
+                                pendingDeleteReleaseId = release.id
+                                showDeleteReleaseConfirm = true
+                                showEditz = false
+                            }
+                        ) { Text("Delete release", color = accent) }
+                        TextButton(onClick = { showEditz = false }) { Text("Cancel") }
+                    }
+                }
+            )
+        }
+        if (showDeleteReleaseConfirm) {
+            val targetRelease = pendingDeleteReleaseId?.let { id ->
+                projects.firstOrNull { it.id == id }
+            }
+            AlertDialog(
+                onDismissRequest = {
+                    showDeleteReleaseConfirm = false
+                    pendingDeleteReleaseId = null
+                },
+                title = { Text("Delete release?") },
+                text = {
+                    Text(
+                        targetRelease?.let { release ->
+                            "Delete \"${release.name}\" and all its tracks from CREATZ? The original audio and artwork files will remain on your device."
+                        } ?: "This release is no longer available."
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = targetRelease != null,
+                        onClick = {
+                            pendingDeleteReleaseId?.let { deleteRelease(it) }
+                            showDeleteReleaseConfirm = false
+                            pendingDeleteReleaseId = null
+                        }
+                    ) { Text("Delete release", color = accent) }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        showDeleteReleaseConfirm = false
+                        pendingDeleteReleaseId = null
+                    }) { Text("Cancel") }
+                }
             )
         }
         if (showRestoreConfirm) {
