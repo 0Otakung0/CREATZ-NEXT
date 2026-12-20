@@ -319,8 +319,11 @@ pub fn apply_track_demo_mutation(
   let track=r#"{\"id\":\"jni-track\",\"name\":\"JNI Track\"}"#;
   let with_track=apply_track_demo_mutation(&original,"add_track",&release_id,"","",track).unwrap();
   assert_eq!(import_projects_json(&with_track).unwrap()[0].tracks.len(),2);
+  let renamed_track=r#"{\"id\":\"jni-track\",\"name\":\"JNI Track Updated\"}"#;
+  let with_updated_track=apply_track_demo_mutation(&with_track,"update_track",&release_id,"","",renamed_track).unwrap();
+  assert_eq!(import_projects_json(&with_updated_track).unwrap()[0].tracks[1].title,"JNI Track Updated");
   let demo=r#"{\"id\":\"jni-demo\",\"name\":\"Metadata draft\"}"#;
-  let with_demo=apply_track_demo_mutation(&with_track,"add_demo",&release_id,&track_id,"",demo).unwrap();
+  let with_demo=apply_track_demo_mutation(&with_updated_track,"add_demo",&release_id,&track_id,"",demo).unwrap();
   assert_eq!(import_projects_json(&with_demo).unwrap()[0].tracks[0].demos.len(),2);
   let updated=r#"{\"id\":\"jni-demo\",\"name\":\"Updated metadata\"}"#;
   let with_updated=apply_track_demo_mutation(&with_demo,"update_demo",&release_id,&track_id,"",updated).unwrap();
