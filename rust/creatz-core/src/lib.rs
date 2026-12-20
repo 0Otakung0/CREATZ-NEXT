@@ -135,6 +135,7 @@ pub fn remove_release(projects:&mut Vec<Release>, id:&str)->bool{
   let mut projects=import_projects_json(DATA).unwrap();
   let original=projects[0].clone();
   let mut added=original.clone(); added.id="release-two".into(); added.title="Second".into();
+  for (index,track) in added.tracks.iter_mut().enumerate(){track.id=format!("release-two-track-{}",index+1);for (demo_index,demo) in track.demos.iter_mut().enumerate(){demo.id=format!("release-two-track-{}-demo-{}",index+1,demo_index+1);}}
   assert!(add_release(&mut projects,added.clone()).is_ok());
   assert_eq!(projects.len(),2);
   let mut changed=added.clone(); changed.title="Updated".into();
