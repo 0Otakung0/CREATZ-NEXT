@@ -465,6 +465,7 @@ private fun CREATZMainContent() {
     }
 
     val backupExecutor = remember { Executors.newSingleThreadExecutor() }
+    val projectStorageExecutor = remember { Executors.newSingleThreadExecutor() }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     val controllerFuture = remember(ctx) {
@@ -615,13 +616,16 @@ private fun CREATZMainContent() {
             android.util.Log.w("CREATZ", "Project validation warnings: ${errors.joinToString("; ")}")
         }
 
-        val rustSaved = RustAudioBridge.saveProjectFile(rustProjectFile.absolutePath, serialized)
-        prefs.edit()
-            .putString("projects", serialized) // Compatibility mirror for rollback and recovery.
-            .putBoolean("rust_project_store_authoritative", rustSaved)
-            .apply()
-        if (!rustSaved) {
-            android.util.Log.e("CREATZ", "Rust project storage failed; the compatibility library remains the recovery source.")
+        // File sync/atomic rename runs off the UI thread to avoid stalling playback or Compose.
+        projectStorageExecutor.execute {
+            val rustSaved = RustAudioBridge.saveProjectFile(rustProjectFile.absolutePath, serialized)
+            prefs.edit()
+                .putString("projects", serialized) // Compatibility mirror for rollback and recovery.
+                .putBoolean("rust_project_store_authoritative", rustSaved)
+                .apply()
+            if (!rustSaved) {
+                android.util.Log.e("CREATZ", "Rust project storage failed; the compatibility library remains the recovery source.")
+            }
         }
 
         // Keep generated Rust IDs in Compose state as well as the persisted library.
