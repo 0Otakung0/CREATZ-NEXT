@@ -5,7 +5,7 @@ use std::collections::HashSet;
 #[derive(Debug,Clone,Copy,PartialEq,Eq)] pub enum ReleaseStage{Concept,Writing,Recording,Mixing,Mastering,Completed}
 #[derive(Debug,Clone,Copy,PartialEq,Eq)] pub enum TrackStage{Idea,Writing,Recording,Mixing,Mastered}
 fn d_kind()->String{"Album".into()} fn d_release()->String{"Concept".into()} fn d_track()->String{"Idea".into()} fn d_lyrics()->String{"Plain Text".into()}
-#[derive(Debug,Clone,PartialEq,Eq,Serialize,Deserialize)]
+#[derive(Debug,Clone,Default,PartialEq,Eq,Serialize,Deserialize)]
 pub struct DemoVersion{
  #[serde(default)] pub id:String,
  #[serde(rename="name",alias="title",default)] pub title:String,
@@ -15,7 +15,7 @@ pub struct DemoVersion{
  #[serde(default)] pub favorite:bool,
  #[serde(rename="backupPath",default)] pub backup_path:String,
 }
-#[derive(Debug,Clone,PartialEq,Eq,Serialize,Deserialize)]
+#[derive(Debug,Clone,Default,PartialEq,Eq,Serialize,Deserialize)]
 pub struct Track{
  #[serde(default)] pub id:String,
  #[serde(rename="name",alias="title",default)] pub title:String,
@@ -128,6 +128,79 @@ pub fn remove_release(projects:&mut Vec<Release>, id:&str)->bool{
  }else{false}
 }
 
+
+/// Insert a track into a release, preserving library-wide stable-ID invariants.
+pub fn add_track(projects:&mut Vec<Release>, release_id:&str, track:Track)->Result<(),Vec<String>>{
+ let mut candidate=projects.clone();
+ let Some(release)=candidate.iter_mut().find(|item|item.id==release_id) else {
+  return Err(vec!["Release for track insertion was not found.".into()]);
+ };
+ release.tracks.push(track);
+ let errors=validate_projects(&candidate);
+ if !errors.is_empty(){return Err(errors);}
+ *projects=candidate;
+ Ok(())
+}
+/// Replace a track selected by stable ID. Failed updates leave the library unchanged.
+pub fn update_track(projects:&mut Vec<Release>, release_id:&str, track:Track)->Result<(),Vec<String>>{
+ let mut candidate=projects.clone();
+ let Some(release)=candidate.iter_mut().find(|item|item.id==release_id) else {
+  return Err(vec!["Release for track update was not found.".into()]);
+ };
+ let Some(index)=release.tracks.iter().position(|item|item.id==track.id) else {
+  return Err(vec!["Track to update was not found.".into()]);
+ };
+ release.tracks[index]=track;
+ let errors=validate_projects(&candidate);
+ if !errors.is_empty(){return Err(errors);}
+ *projects=candidate;
+ Ok(())
+}
+/// Remove a track by stable ID.
+pub fn remove_track(projects:&mut Vec<Release>, release_id:&str, track_id:&str)->bool{
+ let Some(release)=projects.iter_mut().find(|item|item.id==release_id) else {return false;};
+ if let Some(index)=release.tracks.iter().position(|item|item.id==track_id){release.tracks.remove(index);true}else{false}
+}
+/// Insert a demo version into a track after validating IDs across the whole library.
+pub fn add_demo(projects:&mut Vec<Release>, release_id:&str, track_id:&str, demo:DemoVersion)->Result<(),Vec<String>>{
+ let mut candidate=projects.clone();
+ let Some(release)=candidate.iter_mut().find(|item|item.id==release_id) else {
+  return Err(vec!["Release for demo insertion was not found.".into()]);
+ };
+ let Some(track)=release.tracks.iter_mut().find(|item|item.id==track_id) else {
+  return Err(vec!["Track for demo insertion was not found.".into()]);
+ };
+ track.demos.push(demo);
+ let errors=validate_projects(&candidate);
+ if !errors.is_empty(){return Err(errors);}
+ *projects=candidate;
+ Ok(())
+}
+/// Replace a demo selected by stable ID within its parent track.
+pub fn update_demo(projects:&mut Vec<Release>, release_id:&str, track_id:&str, demo:DemoVersion)->Result<(),Vec<String>>{
+ let mut candidate=projects.clone();
+ let Some(release)=candidate.iter_mut().find(|item|item.id==release_id) else {
+  return Err(vec!["Release for demo update was not found.".into()]);
+ };
+ let Some(track)=release.tracks.iter_mut().find(|item|item.id==track_id) else {
+  return Err(vec!["Track for demo update was not found.".into()]);
+ };
+ let Some(index)=track.demos.iter().position(|item|item.id==demo.id) else {
+  return Err(vec!["Demo to update was not found.".into()]);
+ };
+ track.demos[index]=demo;
+ let errors=validate_projects(&candidate);
+ if !errors.is_empty(){return Err(errors);}
+ *projects=candidate;
+ Ok(())
+}
+/// Remove a demo version by stable ID.
+pub fn remove_demo(projects:&mut Vec<Release>, release_id:&str, track_id:&str, demo_id:&str)->bool{
+ let Some(release)=projects.iter_mut().find(|item|item.id==release_id) else {return false;};
+ let Some(track)=release.tracks.iter_mut().find(|item|item.id==track_id) else {return false;};
+ if let Some(index)=track.demos.iter().position(|item|item.id==demo_id){track.demos.remove(index);true}else{false}
+}
+
 #[cfg(test)] mod tests{
  use super::*;
  const DATA:&str=r#"[{"name":"Night Drive","genre":"Alternative R&B","concept":"After dark","coverUri":"content://cover/7","coverBackupPath":"backup/cover.png","moodboard":"purple lights","kind":"Album","stage":"Mixing","songs":[{"name":"Midnight","genre":"R&B","bpm":"96","musicalKey":"E minor","lyrics":"verse one","lyricsFormat":"Plain Text","lyricsFileName":"midnight.txt","productionNotes":"soft synth bass","status":"Recording","demos":[{"name":"v2","uri":"content://audio/2","note":"new vocal","createdAt":42,"favorite":true,"backupPath":"backup/v2.wav"}]}]}]"#;
@@ -155,6 +228,40 @@ pub fn remove_release(projects:&mut Vec<Release>, id:&str)->bool{
   let duplicate=projects[0].clone();
   assert!(add_release(&mut projects,duplicate).is_err());
   assert_eq!(projects,before);
+ }
+
+ #[test]fn track_crud_uses_stable_ids_and_is_atomic(){
+  let mut projects=import_projects_json(DATA).unwrap();
+  let release_id=projects[0].id.clone();
+  let mut track=Track{id:"new-track".into(),title:"New Track".into(),..Track::default()};
+  assert!(add_track(&mut projects,&release_id,track.clone()).is_ok());
+  assert_eq!(projects[0].tracks.len(),2);
+  track.title="Renamed Track".into();
+  assert!(update_track(&mut projects,&release_id,track.clone()).is_ok());
+  assert_eq!(projects[0].tracks[1].title,"Renamed Track");
+  let before=projects.clone();
+  let duplicate=projects[0].tracks[0].clone();
+  assert!(add_track(&mut projects,&release_id,duplicate).is_err());
+  assert_eq!(projects,before);
+  assert!(remove_track(&mut projects,&release_id,"new-track"));
+  assert!(!remove_track(&mut projects,&release_id,"missing"));
+ }
+ #[test]fn demo_crud_uses_stable_ids_and_allows_metadata_only_drafts(){
+  let mut projects=import_projects_json(DATA).unwrap();
+  let release_id=projects[0].id.clone();
+  let track_id=projects[0].tracks[0].id.clone();
+  let demo=DemoVersion{id:"draft-demo".into(),title:"Verse idea".into(),..DemoVersion::default()};
+  assert!(add_demo(&mut projects,&release_id,&track_id,demo.clone()).is_ok());
+  assert_eq!(projects[0].tracks[0].demos.len(),2);
+  let mut updated=demo.clone(); updated.title="Verse idea v2".into();
+  assert!(update_demo(&mut projects,&release_id,&track_id,updated).is_ok());
+  assert_eq!(projects[0].tracks[0].demos[1].title,"Verse idea v2");
+  let before=projects.clone();
+  let duplicate=projects[0].tracks[0].demos[0].clone();
+  assert!(add_demo(&mut projects,&release_id,&track_id,duplicate).is_err());
+  assert_eq!(projects,before);
+  assert!(remove_demo(&mut projects,&release_id,&track_id,"draft-demo"));
+  assert!(!remove_demo(&mut projects,&release_id,&track_id,"missing"));
  }
  #[test]fn imports_all_legacy_metadata(){let p=import_projects_json(DATA).unwrap();let r=&p[0];let t=&r.tracks[0];let d=&t.demos[0];assert_eq!(r.id,"legacy-release-1");assert_eq!(r.cover_uri,"content://cover/7");assert_eq!(r.cover_backup_path,"backup/cover.png");assert_eq!(t.bpm,"96");assert_eq!(t.musical_key,"E minor");assert_eq!(t.lyrics,"verse one");assert_eq!(t.production_notes,"soft synth bass");assert_eq!(d.audio_reference,"content://audio/2");assert_eq!(d.backup_path,"backup/v2.wav");assert!(d.favorite);}
  #[test]fn imports_old_audio_field(){let p=import_projects_json(r#"[{"name":"Old","songs":[{"name":"Track","audio":"content://old"}]}]"#).unwrap();let d=&p[0].tracks[0].demos[0];assert_eq!(d.title,"Original demo");assert_eq!(d.audio_reference,"content://old");}
