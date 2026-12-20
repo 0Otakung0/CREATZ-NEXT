@@ -66,6 +66,41 @@ pub extern "system" fn Java_com_creatz_music_RustAudioBridge_nativeValidateProje
 }
 
 
+
+/// Apply an atomic Rust track/demo CRUD operation to a serialized project library.
+#[no_mangle]
+pub extern "system" fn Java_com_creatz_music_RustAudioBridge_nativeApplyTrackDemoMutation(
+    mut env: JNIEnv,
+    _this: JObject,
+    input: JString,
+    operation: JString,
+    release_id: JString,
+    track_id: JString,
+    entity_id: JString,
+    entity_json: JString,
+) -> jstring {
+    let result = (|| -> jni::errors::Result<jstring> {
+        let json: String = env.get_string(&input)?.into();
+        let operation: String = env.get_string(&operation)?.into();
+        let release_id: String = env.get_string(&release_id)?.into();
+        let track_id: String = env.get_string(&track_id)?.into();
+        let entity_id: String = env.get_string(&entity_id)?.into();
+        let entity_json: String = env.get_string(&entity_json)?.into();
+        if json.len() > MAX_PROJECT_JSON_BYTES || entity_json.len() > MAX_PROJECT_JSON_BYTES {
+            return Ok(ptr::null_mut());
+        }
+        let updated = match creatz_core::apply_track_demo_mutation(
+            &json, &operation, &release_id, &track_id, &entity_id, &entity_json,
+        ) {
+            Ok(value) => value,
+            Err(_) => return Ok(ptr::null_mut()),
+        };
+        let output = env.new_string(updated)?;
+        Ok(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 /// Compute 32 time-domain RMS slices. This intentionally does not claim to be FFT frequency bands.
 pub fn rms_slices(samples: &[f32], channels: usize) -> [f32; VISUALIZER_BANDS] {
     let mut levels = [0.0_f32; VISUALIZER_BANDS];

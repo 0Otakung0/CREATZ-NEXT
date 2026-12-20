@@ -201,6 +201,53 @@ pub fn remove_demo(projects:&mut Vec<Release>, release_id:&str, track_id:&str, d
  if let Some(index)=track.demos.iter().position(|item|item.id==demo_id){track.demos.remove(index);true}else{false}
 }
 
+
+/// Apply one track/demo CRUD operation to a JSON library and return the updated JSON.
+/// The operation is atomic: invalid entities or missing parents never modify the caller's data.
+pub fn apply_track_demo_mutation(
+    json: &str,
+    operation: &str,
+    release_id: &str,
+    track_id: &str,
+    entity_id: &str,
+    entity_json: &str,
+) -> Result<String, Vec<String>> {
+    let mut projects = import_projects_json(json).map_err(|error| vec![error])?;
+    let result = match operation {
+        "add_track" => {
+            let entity: Track = serde_json::from_str(entity_json)
+                .map_err(|error| vec![format!("Could not read track data: {error}")])?;
+            add_track(&mut projects, release_id, entity)
+        }
+        "update_track" => {
+            let entity: Track = serde_json::from_str(entity_json)
+                .map_err(|error| vec![format!("Could not read track data: {error}")])?;
+            update_track(&mut projects, release_id, entity)
+        }
+        "remove_track" => {
+            if remove_track(&mut projects, release_id, track_id) { Ok(()) }
+            else { Err(vec!["Track to remove was not found.".into()]) }
+        }
+        "add_demo" => {
+            let entity: DemoVersion = serde_json::from_str(entity_json)
+                .map_err(|error| vec![format!("Could not read demo data: {error}")])?;
+            add_demo(&mut projects, release_id, track_id, entity)
+        }
+        "update_demo" => {
+            let entity: DemoVersion = serde_json::from_str(entity_json)
+                .map_err(|error| vec![format!("Could not read demo data: {error}")])?;
+            update_demo(&mut projects, release_id, track_id, entity)
+        }
+        "remove_demo" => {
+            if remove_demo(&mut projects, release_id, track_id, entity_id) { Ok(()) }
+            else { Err(vec!["Demo to remove was not found.".into()]) }
+        }
+        _ => Err(vec!["Unsupported track/demo operation.".into()]),
+    };
+    result?;
+    export_projects_json(&projects).map_err(|error| vec![error])
+}
+
 #[cfg(test)] mod tests{
  use super::*;
  const DATA:&str=r#"[{"name":"Night Drive","genre":"Alternative R&B","concept":"After dark","coverUri":"content://cover/7","coverBackupPath":"backup/cover.png","moodboard":"purple lights","kind":"Album","stage":"Mixing","songs":[{"name":"Midnight","genre":"R&B","bpm":"96","musicalKey":"E minor","lyrics":"verse one","lyricsFormat":"Plain Text","lyricsFileName":"midnight.txt","productionNotes":"soft synth bass","status":"Recording","demos":[{"name":"v2","uri":"content://audio/2","note":"new vocal","createdAt":42,"favorite":true,"backupPath":"backup/v2.wav"}]}]}]"#;

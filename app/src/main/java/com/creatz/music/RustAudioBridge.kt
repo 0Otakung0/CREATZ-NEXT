@@ -44,6 +44,25 @@ object RustAudioBridge {
         }.getOrNull()
     }
 
+    /** Execute an atomic Track/Demo mutation in Rust. Null means the native path rejected the request. */
+    fun applyTrackDemoMutation(
+        projectJson: String,
+        operation: String,
+        releaseId: String,
+        trackId: String = "",
+        entityId: String = "",
+        entityJson: String = "null"
+    ): String? {
+        if (!isAvailable() ||
+            projectJson.toByteArray(Charsets.UTF_8).size > MAX_PROJECT_JSON_BYTES ||
+            entityJson.toByteArray(Charsets.UTF_8).size > MAX_PROJECT_JSON_BYTES ||
+            operation !in TRACK_DEMO_OPERATIONS
+        ) return null
+        return runCatching {
+            nativeApplyTrackDemoMutation(projectJson, operation, releaseId, trackId, entityId, entityJson)
+        }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
     /** Float-array entry point retained for diagnostics and tests. */
     fun analyzePcm(samples: FloatArray, channels: Int = 1): FloatArray? {
         if (!isAvailable() || samples.size > MAX_SAMPLES || channels !in 1..8) return null
@@ -53,11 +72,13 @@ object RustAudioBridge {
     }
 
     private external fun nativeNormalizeProjectJson(json: String): String
+    private external fun nativeApplyTrackDemoMutation(projectJson: String, operation: String, releaseId: String, trackId: String, entityId: String, entityJson: String): String
     private external fun nativeValidateProjectJson(json: String): String
     private external fun nativeAnalyzePcmBuffer(buffer: ByteBuffer, bytesPerSample: Int, channels: Int, sampleRate: Int): FloatArray
     private external fun nativeAnalyzePcm(samples: FloatArray, channels: Int): FloatArray
 
     private const val MAX_PROJECT_JSON_BYTES = 4 * 1024 * 1024
+    private val TRACK_DEMO_OPERATIONS = setOf("add_track", "update_track", "remove_track", "add_demo", "update_demo", "remove_demo")
     private const val MAX_BUFFER_BYTES = 1_048_576
     private const val MAX_SAMPLES = 262_144
     private const val VISUALIZER_BANDS = 32
