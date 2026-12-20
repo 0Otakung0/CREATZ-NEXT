@@ -581,6 +581,13 @@ private fun CREATZMainContent() {
 
     fun save() {
         val serialized = serializeProjects(projects)
+
+        // Validation is diagnostic only: never discard a draft or block a user's save.
+        // Rust remains the source of domain validation when the native library is available.
+        RustAudioBridge.validateProjectJson(serialized)?.takeIf { it.isNotEmpty() }?.let { errors ->
+            android.util.Log.w("CREATZ", "Project validation warnings: ${errors.joinToString("; ")}")
+        }
+
         prefs.edit().putString("projects", serialized).apply()
 
         // Keep generated Rust IDs in Compose state as well as SharedPreferences.
