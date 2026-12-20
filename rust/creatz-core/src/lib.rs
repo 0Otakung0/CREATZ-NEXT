@@ -311,6 +311,30 @@ pub fn apply_track_demo_mutation(
   assert!(!remove_demo(&mut projects,&release_id,&track_id,"missing"));
  }
 
+ #[test]fn json_release_mutations_round_trip_and_preserve_library(){
+  let original_projects=import_projects_json(DATA).unwrap();
+  let original=export_projects_json(&original_projects).unwrap();
+  let mut added=original_projects[0].clone();
+  added.id="json-release-two".into();
+  added.title="Second release".into();
+  for (index,track) in added.tracks.iter_mut().enumerate(){
+   track.id=format!("json-release-two-track-{}",index+1);
+   for (demo_index,demo) in track.demos.iter_mut().enumerate(){
+    demo.id=format!("json-release-two-track-{}-demo-{}",index+1,demo_index+1);
+   }
+  }
+  let added_json=serde_json::to_string(&added).unwrap();
+  let with_added=apply_track_demo_mutation(&original,"add_release","","","",&added_json).unwrap();
+  assert_eq!(import_projects_json(&with_added).unwrap().len(),2);
+  let mut updated=added.clone();
+  updated.title="Updated release".into();
+  let updated_json=serde_json::to_string(&updated).unwrap();
+  let with_updated=apply_track_demo_mutation(&with_added,"update_release","","","",&updated_json).unwrap();
+  assert_eq!(import_projects_json(&with_updated).unwrap()[1].title,"Updated release");
+  let removed=apply_track_demo_mutation(&with_updated,"remove_release","json-release-two","","","null").unwrap();
+  assert_eq!(import_projects_json(&removed).unwrap().len(),1);
+  assert!(apply_track_demo_mutation(&original,"remove_release","missing","","","null").is_err());
+ }
  #[test]fn json_track_demo_mutations_are_atomic_and_round_trip(){
   let original=export_projects_json(&import_projects_json(DATA).unwrap()).unwrap();
   let projects=import_projects_json(&original).unwrap();

@@ -603,7 +603,7 @@ private fun CREATZMainContent() {
      * Prefer Rust for Track/Demo mutations. The Kotlin fallback remains for devices
      * where the native library cannot be loaded, preserving the existing save path.
      */
-    fun applyRustTrackDemoMutation(
+    fun applyRustLibraryMutation(
         operation: String,
         releaseId: String,
         trackId: String = "",
@@ -642,7 +642,7 @@ private fun CREATZMainContent() {
                 .put("id", updated.id).put("name", updated.name).put("uri", updated.uri)
                 .put("note", updated.note).put("createdAt", updated.createdAt)
                 .put("favorite", updated.favorite).put("backupPath", updated.backupPath).toString()
-            val applied = applyRustTrackDemoMutation(
+            val applied = applyRustLibraryMutation(
                 operation = "update_demo",
                 releaseId = project.id,
                 trackId = song.id,
@@ -1021,7 +1021,7 @@ private fun CREATZMainContent() {
                 .put("id", demo.id).put("name", demo.name).put("uri", demo.uri)
                 .put("note", demo.note).put("createdAt", demo.createdAt)
                 .put("favorite", demo.favorite).put("backupPath", demo.backupPath).toString()
-            val usedRust = applyRustTrackDemoMutation(
+            val usedRust = applyRustLibraryMutation(
                 operation = "add_demo",
                 releaseId = project.id,
                 trackId = song.id,
@@ -1576,7 +1576,7 @@ private fun CREATZMainContent() {
                                                 .put("lyricsFileName", newTrack.lyricsFileName)
                                                 .put("productionNotes", newTrack.productionNotes)
                                                 .put("status", newTrack.status).toString()
-                                            val usedRust = applyRustTrackDemoMutation(
+                                            val usedRust = applyRustLibraryMutation(
                                                 operation = "add_track",
                                                 releaseId = current.id,
                                                 entityJson = trackJson
@@ -1731,16 +1731,25 @@ private fun CREATZMainContent() {
                 confirmButton = {
                     TextButton(onClick = {
                         if (opened in projects.indices && editReleaseName.isNotBlank()) {
-                            projects = projects.toMutableList().also { list ->
-                                list[opened] = list[opened].copy(
-                                    name = editReleaseName.trim(),
-                                    genre = editReleaseGenre.trim(),
-                                    concept = editReleaseDescription.trim(),
-                                    coverUri = editReleaseCoverUri,
-                                    stage = editReleaseStage
-                                )
+                            val current = projects[opened]
+                            val updated = current.copy(
+                                name = editReleaseName.trim(),
+                                genre = editReleaseGenre.trim(),
+                                concept = editReleaseDescription.trim(),
+                                coverUri = editReleaseCoverUri,
+                                stage = editReleaseStage
+                            )
+                            val releaseJson = JSONArray(serializeProjects(listOf(updated)))
+                                .optJSONObject(0)?.toString() ?: "null"
+                            val usedRust = applyRustLibraryMutation(
+                                operation = "update_release",
+                                releaseId = current.id,
+                                entityJson = releaseJson
+                            )
+                            if (!usedRust) {
+                                projects = projects.toMutableList().also { it[opened] = updated }
+                                save()
                             }
-                            save()
                         }
                         showEditz = false
                     }) { Text("Save") }
@@ -2045,7 +2054,7 @@ private fun CREATZMainContent() {
                                 .put("lyricsFileName", updatedSong.lyricsFileName)
                                 .put("productionNotes", updatedSong.productionNotes)
                                 .put("status", updatedSong.status).toString()
-                            val usedRust = applyRustTrackDemoMutation(
+                            val usedRust = applyRustLibraryMutation(
                                 operation = "update_track",
                                 releaseId = project.id,
                                 entityJson = trackJson
@@ -2197,13 +2206,22 @@ private fun CREATZMainContent() {
                             val title = albumName.trim()
                             val created = if (projectKind == "Single") {
                                 Project(title, genre.trim(), concept.trim(),
-                                    songs = listOf(Song(singleTrackName.trim().ifBlank { title })),
-                                    kind = "Single")
+                                    songs = listOf(Song(singleTrackName.trim().ifBlank { title }, id = UUID.randomUUID().toString())),
+                                    kind = "Single", id = UUID.randomUUID().toString())
                             } else {
-                                Project(title, genre.trim(), concept.trim(), kind = "Album")
+                                Project(title, genre.trim(), concept.trim(), kind = "Album", id = UUID.randomUUID().toString())
                             }
-                            projects = projects + created
-                            save()
+                            val releaseJson = JSONArray(serializeProjects(listOf(created)))
+                                .optJSONObject(0)?.toString() ?: "null"
+                            val usedRust = applyRustLibraryMutation(
+                                operation = "add_release",
+                                releaseId = created.id,
+                                entityJson = releaseJson
+                            )
+                            if (!usedRust) {
+                                projects = projects + created
+                                save()
+                            }
                             albumName = ""
                             singleTrackName = ""
                             concept = ""

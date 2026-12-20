@@ -56,7 +56,7 @@ object RustAudioBridge {
         if (!isAvailable() ||
             projectJson.toByteArray(Charsets.UTF_8).size > MAX_PROJECT_JSON_BYTES ||
             entityJson.toByteArray(Charsets.UTF_8).size > MAX_PROJECT_JSON_BYTES ||
-            operation !in TRACK_DEMO_OPERATIONS
+            operation !in LIBRARY_MUTATION_OPERATIONS
         ) return null
         return runCatching {
             nativeApplyTrackDemoMutation(projectJson, operation, releaseId, trackId, entityId, entityJson)
@@ -78,7 +78,7 @@ object RustAudioBridge {
     private external fun nativeAnalyzePcm(samples: FloatArray, channels: Int): FloatArray
 
     private const val MAX_PROJECT_JSON_BYTES = 4 * 1024 * 1024
-    private val TRACK_DEMO_OPERATIONS = setOf("add_track", "update_track", "remove_track", "add_demo", "update_demo", "remove_demo")
+    private val LIBRARY_MUTATION_OPERATIONS = setOf("add_release", "update_release", "remove_release", "add_track", "update_track", "remove_track", "add_demo", "update_demo", "remove_demo")
     private const val MAX_BUFFER_BYTES = 1_048_576
     private const val MAX_SAMPLES = 262_144
     private const val VISUALIZER_BANDS = 32
