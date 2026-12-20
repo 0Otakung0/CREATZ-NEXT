@@ -760,6 +760,8 @@ private fun CREATZMainContent() {
     fun deleteTrack(trackId: String): Boolean {
         if (trackId.isBlank() || opened !in projects.indices) return false
         val release = projects[opened]
+        // A Single must retain its one track; delete the release to remove the whole project.
+        if (release.kind == "Single" && release.songs.size <= 1) return false
         val matches = release.songs.filter { it.id == trackId }
         if (matches.size != 1) {
             android.util.Log.w("CREATZ", "Skipped track deletion: expected one stable ID match, found ${matches.size}.")
@@ -1715,6 +1717,11 @@ private fun CREATZMainContent() {
                                 }
                                 Spacer(Modifier.height(24.dp))
                                 Heading(if (project.kind == "Single") "Single Track" else "Track List")
+                                if (project.kind == "Single" && project.songs.size == 1) {
+                                    Text("A Single keeps at least one track. Delete the release to remove the entire project.",
+                                        color = muted, style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
+                                }
                                 if (project.songs.isEmpty()) Placeholder("No tracks yet", "Add a track to start collecting demo versions.")
                                 project.songs.forEachIndexed { index, track ->
                                     Row(
@@ -1727,11 +1734,13 @@ private fun CREATZMainContent() {
                                             Text(track.name, fontWeight = FontWeight.SemiBold)
                                             Text("${track.demos.size} demo(s)  ·  ${track.status}", color = muted, style = MaterialTheme.typography.bodySmall)
                                         }
-                                        IconButton(onClick = {
-                                            pendingDeleteTrackId = track.id
-                                            showDeleteTrackConfirm = true
-                                        }) {
-                                            Icon(Icons.Default.DeleteOutline, "Delete track", tint = muted)
+                                        if (project.kind != "Single" || project.songs.size > 1) {
+                                            IconButton(onClick = {
+                                                pendingDeleteTrackId = track.id
+                                                showDeleteTrackConfirm = true
+                                            }) {
+                                                Icon(Icons.Default.DeleteOutline, "Delete track", tint = muted)
+                                            }
                                         }
                                         Icon(Icons.Default.ChevronRight, null, tint = muted)
                                     }
