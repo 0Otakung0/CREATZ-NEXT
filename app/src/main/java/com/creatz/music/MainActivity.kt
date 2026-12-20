@@ -982,18 +982,34 @@ private fun CREATZMainContent() {
             backupBusy = true
             backupMessage = "Restoring backup…"
             backupExecutor.execute {
+                var restoreDirectory: File? = null
                 try {
-                    val audioDirectory = File(ctx.filesDir, "creatz_audio").apply { mkdirs() }
-                    val imageDirectory = File(ctx.filesDir, "creatz_images").apply { mkdirs() }
+                    val stagingDirectory = File(ctx.filesDir, ".creatz_restore_tmp_${UUID.randomUUID()}").apply {
+                        if (!mkdirs()) throw IllegalStateException("Could not prepare restore storage.")
+                    }
+                    restoreDirectory = stagingDirectory
+                    val audioDirectory = File(stagingDirectory, "audio").apply { mkdirs() }
+                    val imageDirectory = File(stagingDirectory, "images").apply { mkdirs() }
                     val extracted = mutableMapOf<String, String>()
+                    val seenEntries = mutableSetOf<String>()
+                    var archiveEntryCount = 0
                     var metadataText: String? = null
                     var totalBytes = 0L
                     var missingAudioFiles = 0
+                    var missingCoverImages = 0
                     ctx.contentResolver.openInputStream(source)?.use { input ->
                         ZipInputStream(BufferedInputStream(input)).use { zip ->
                             var entry = zip.nextEntry
                             while (entry != null) {
+                                archiveEntryCount++
+                                if (archiveEntryCount > 20000) {
+                                    throw IllegalArgumentException("Backup contains too many entries.")
+                                }
+                                if (!entry.isDirectory && !seenEntries.add(entry.name)) {
+                                    throw IllegalArgumentException("Backup contains duplicate entries.")
+                                }
                                 if (!entry.isDirectory && entry.name == "backup.json") {
+                                    if (metadataText != null) throw IllegalArgumentException("Backup contains multiple metadata files.")
                                     val bytes = zip.readBytes()
                                     if (bytes.size > 20 * 1024 * 1024) throw IllegalArgumentException("Backup metadata is too large.")
                                     metadataText = String(bytes, Charsets.UTF_8)
@@ -1025,12 +1041,27 @@ private fun CREATZMainContent() {
                     } ?: throw IllegalStateException("Could not open the selected backup.")
                     val metadata = JSONObject(metadataText ?: throw IllegalArgumentException("backup.json was not found."))
                     if (metadata.optString("format") != "CREATZ_BACKUP" || metadata.optInt("version") != 1) {
-                        throw IllegalArgumentException("This backup format is not supported.")                    }
+                        throw IllegalArgumentException("This backup format is not supported.")
+                    }
                     val restoredProjects = metadata.getJSONArray("projects")
+                    val finalDirectory = File(ctx.filesDir, "creatz_restore_${UUID.randomUUID()}")
+                    if (!stagingDirectory.renameTo(finalDirectory)) {
+                        throw IllegalStateException("Could not finalize restored media files.")
+                    }
+                    restoreDirectory = finalDirectory
+                    extracted.toMap().forEach { (path, localFile) ->
+                        extracted[path] = localFile.replace(stagingDirectory.absolutePath, finalDirectory.absolutePath)
+                    }
                     for (i in 0 until restoredProjects.length()) {
                         val projectObject = restoredProjects.getJSONObject(i)
                         val coverPath = projectObject.optString("coverBackupPath")
-                        extracted[coverPath]?.let { projectObject.put("coverUri", Uri.fromFile(File(it)).toString()) }
+                        val restoredCover = extracted[coverPath]
+                        if (restoredCover != null) {
+                            projectObject.put("coverUri", Uri.fromFile(File(restoredCover)).toString())
+                        } else {
+                            projectObject.put("coverUri", "")
+                            if (coverPath.isNotBlank()) missingCoverImages++
+                        }
                         projectObject.remove("coverBackupPath")
                         val songs = projectObject.optJSONArray("songs") ?: JSONArray()
                         for (j in 0 until songs.length()) {
@@ -1066,9 +1097,13 @@ private fun CREATZMainContent() {
                         compareB = null
                         stopPlayback()
                         backupBusy = false
-                        backupMessage = "Restore complete. ${projects.size} release(s) recovered. $missingAudioFiles demo(s) need audio to be re-imported."
+                        backupMessage = "Restore complete. ${projects.size} release(s) recovered. $missingAudioFiles demo(s) need audio and $missingCoverImages cover image(s) need to be re-selected."
                     }
+                    ctx.filesDir.listFiles()?.filter {
+                        it.isDirectory && it.name.startsWith("creatz_restore_") && it != restoreDirectory
+                    }?.forEach { it.deleteRecursively() }
                 } catch (error: Exception) {
+                    restoreDirectory?.deleteRecursively()
                     mainHandler.post {
                         backupBusy = false
                         backupMessage = "Restore failed: ${error.message ?: "unknown error"}"
