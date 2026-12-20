@@ -380,6 +380,19 @@ private fun CREATZMainContent() {
     var activeDemoUri by remember { mutableStateOf<String?>(null) }
     var playerPosition by remember { mutableIntStateOf(0) }
     var playerDuration by remember { mutableIntStateOf(0) }
+    var audioLevels by remember { mutableStateOf(List(32) { 0f }) }
+
+    // Read the PCM analysis feed only while the player screen is visible.
+    LaunchedEffect(playingUri, selectedPlayerUri) {
+        if (playingUri != null && selectedPlayerUri != null) {
+            while (true) {
+                audioLevels = AudioLevelStore.snapshot().toList()
+                delay(33)
+            }
+        } else {
+            audioLevels = List(32) { 0f }
+        }
+    }
 
     val backupExecutor = remember { Executors.newSingleThreadExecutor() }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
@@ -1641,11 +1654,8 @@ private fun CREATZMainContent() {
                         }
                         Spacer(Modifier.height(18.dp))
                         if (current != null) {
-                            val beatBpm = (analysisResults[current.third.uri]?.bpm
-                                ?: current.second.bpm.toIntOrNull() ?: 120).coerceIn(40, 240)
-                            BeatArtworkGlow(
-                                bpm = beatBpm,
-                                positionMs = playerPosition.toLong(),
+                            AudioReactiveArtworkGlow(
+                                audioLevels = audioLevels,
                                 isPlaying = playingUri == current.third.uri,
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)
                             ) {
@@ -2195,24 +2205,17 @@ private fun ProjectRow(p: Project, index: Int, onClick: () -> Unit) {
 }
 
 @Composable
-private fun BeatArtworkGlow(
-    bpm: Int,
-    positionMs: Long,
+private fun AudioReactiveArtworkGlow(
+    audioLevels: List<Float>,
     isPlaying: Boolean,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val safeBpm = bpm.coerceIn(40, 240)
-    val beatMs = (60_000f / safeBpm).toLong().coerceAtLeast(1L)
-    val phase = if (isPlaying) {
-        (positionMs.coerceAtLeast(0L) % beatMs).toFloat() / beatMs
-    } else 0.35f
-    val beatIndex = (positionMs.coerceAtLeast(0L) / beatMs).toInt()
-    val pulse = if (isPlaying) (1f - phase / 0.22f).coerceIn(0f, 1f) else 0.08f
-    val downbeat = beatIndex % 4 == 0
-    val primary = if (downbeat) Color(0xFFFF8FC2) else Color(0xFFB69CFF)
+    val peak = (audioLevels.maxOrNull() ?: 0f).coerceIn(0f, 1f)
+    val energy = (audioLevels.average().toFloat()).coerceIn(0f, 1f)
+    val glowAlpha = if (isPlaying) 0.10f + peak * 0.68f else 0.08f
+    val primary = Color(0xFFFF8FC2)
     val secondary = Color(0xFF70DFFF)
-    val glowAlpha = if (isPlaying) 0.28f + pulse * 0.72f else 0.12f
 
     Box(
         modifier = modifier.aspectRatio(1f),
@@ -2226,33 +2229,89 @@ private fun BeatArtworkGlow(
                 size.height - inset * 2f
             )
             val topLeft = Offset(inset, inset)
+            val roundCorner = androidx.compose.ui.geometry.CornerRadius(corner)
             val sweep = Brush.sweepGradient(
                 listOf(
-                    secondary.copy(alpha = 0.62f * glowAlpha),
+                    secondary.copy(alpha = 0.22f + glowAlpha * 0.35f),
                     primary.copy(alpha = glowAlpha),
-                    Color.White.copy(alpha = 0.72f * glowAlpha),
-                    secondary.copy(alpha = 0.62f * glowAlpha)
+                    Color.White.copy(alpha = 0.28f + energy * 0.42f),
+                    secondary.copy(alpha = 0.22f + glowAlpha * 0.35f)
                 )
             )
-            // Soft outer bloom, followed by a crisp luminous edge.
+
+            // The continuous bloom follows the measured signal energy.
             drawRoundRect(
-                color = primary.copy(alpha = 0.10f + pulse * 0.15f),
+                color = primary.copy(alpha = 0.035f + energy * 0.20f),
                 topLeft = topLeft,
                 size = frameSize,
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 15.dp.toPx() + pulse * 5.dp.toPx())
+                cornerRadius = roundCorner,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = 13.dp.toPx() + peak * 8.dp.toPx()
+                )
             )
             drawRoundRect(
                 brush = sweep,
                 topLeft = topLeft,
                 size = frameSize,
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx() + pulse * 2.dp.toPx())
+                cornerRadius = roundCorner,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = 1.5.dp.toPx() + peak * 2.4.dp.toPx()
+                )
             )
+
+            // Thirty-two live PCM energy bands travel around the artwork edge.
+            val horizontalLength = (frameSize.width - corner * 2f).coerceAtLeast(1f)
+            val verticalLength = (frameSize.height - corner * 2f).coerceAtLeast(1f)
+            for (index in 0 until 32) {
+                val level = (audioLevels.getOrNull(index) ?: 0f).coerceIn(0f, 1f)
+                val edgeIndex = index / 8
+                val withinEdge = index % 8
+                val fraction = (withinEdge + 0.5f) / 8f
+                val halfSegment = when (edgeIndex) {
+                    0, 2 -> horizontalLength / 8f * 0.31f
+                    else -> verticalLength / 8f * 0.31f
+                }
+                val center = when (edgeIndex) {
+                    0 -> Offset(inset + corner + horizontalLength * fraction, inset)
+                    1 -> Offset(inset + frameSize.width, inset + corner + verticalLength * fraction)
+                    2 -> Offset(inset + frameSize.width - corner - horizontalLength * fraction, inset + frameSize.height)
+                    else -> Offset(inset, inset + frameSize.height - corner - verticalLength * fraction)
+                }
+                val start: Offset
+                val end: Offset
+                if (edgeIndex == 0 || edgeIndex == 2) {
+                    start = Offset(center.x - halfSegment, center.y)
+                    end = Offset(center.x + halfSegment, center.y)
+                } else {
+                    start = Offset(center.x, center.y - halfSegment)
+                    end = Offset(center.x, center.y + halfSegment)
+                }
+                val bandColor = if (index % 3 == 0) secondary else primary
+                if (level > 0.025f) {
+                    drawLine(
+                        color = bandColor.copy(alpha = 0.10f + level * 0.34f),
+                        start = start,
+                        end = end,
+                        strokeWidth = 5.dp.toPx() + level * 7.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.18f + level * 0.76f),
+                        start = start,
+                        end = end,
+                        strokeWidth = 0.8.dp.toPx() + level * 2.2.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+
             drawRoundRect(
-                color = Color.White.copy(alpha = 0.14f + pulse * 0.32f),
+                color = Color.White.copy(alpha = 0.10f + energy * 0.20f),
                 topLeft = Offset(inset + 2.dp.toPx(), inset + 2.dp.toPx()),
-                size = androidx.compose.ui.geometry.Size(frameSize.width - 4.dp.toPx(), frameSize.height - 4.dp.toPx()),
+                size = androidx.compose.ui.geometry.Size(
+                    frameSize.width - 4.dp.toPx(),
+                    frameSize.height - 4.dp.toPx()
+                ),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner - 2.dp.toPx()),
                 style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.8.dp.toPx())
             )
