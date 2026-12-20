@@ -22,7 +22,7 @@ class PlaybackService : MediaSessionService() {
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
 
-        val player = ExoPlayer.Builder(this)
+        val player = ExoPlayer.Builder(this, AudioLevelRenderersFactory(this))
             // Let Android manage audio focus and pause/duck playback appropriately.
             .setAudioAttributes(musicAudioAttributes, true)
             // Pause automatically when headphones or a Bluetooth route disconnects.
