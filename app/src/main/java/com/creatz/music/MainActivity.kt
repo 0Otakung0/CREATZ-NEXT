@@ -234,10 +234,35 @@ private fun serializeProjects(source: List<Project>, backupPaths: Map<String, St
     return arr.toString()
 }
 
+private object IncomingAudioIntent {
+    var uri by mutableStateOf<String?>(null)
+
+    fun accept(intent: Intent?) {
+        if (intent == null) return
+        @Suppress("DEPRECATION")
+        val sharedUri = if (intent.action == Intent.ACTION_SEND) {
+            intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+        } else null
+        val incoming = when (intent.action) {
+            Intent.ACTION_VIEW -> intent.data
+            Intent.ACTION_SEND -> sharedUri
+            else -> null
+        }
+        if (incoming != null) uri = incoming.toString()
+    }
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        IncomingAudioIntent.accept(intent)
         setContent { CREATZ() }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        IncomingAudioIntent.accept(intent)
     }
 }
 
@@ -382,6 +407,8 @@ private fun CREATZMainContent() {
     var playerDuration by remember { mutableIntStateOf(0) }
     var audioLevels by remember { mutableStateOf(List(32) { 0f }) }
 
+    val incomingAudioUri = IncomingAudioIntent.uri
+
     // Read the PCM analysis feed only while the player screen is visible.
     LaunchedEffect(playingUri, selectedPlayerUri) {
         if (playingUri != null && selectedPlayerUri != null) {
@@ -480,6 +507,14 @@ private fun CREATZMainContent() {
         }.onFailure {
             playbackMessage = "This audio file could not be opened."
             stopPlayback()
+        }
+    }
+
+    LaunchedEffect(player, incomingAudioUri) {
+        val uri = incomingAudioUri
+        if (player != null && !uri.isNullOrBlank()) {
+            playDemo(uri)
+            IncomingAudioIntent.uri = null
         }
     }
 
