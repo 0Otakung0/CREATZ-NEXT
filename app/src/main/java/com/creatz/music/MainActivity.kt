@@ -490,6 +490,23 @@ private fun CREATZMainContent() {
                         playerPosition = 0
                     }
                 }
+
+                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                    playingUri = null
+                    activeDemoUri = null
+                    playerPosition = 0
+                    playerDuration = 0
+                    playbackMessage = when (error.errorCode) {
+                        androidx.media3.common.PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND ->
+                            "Audio file not found. Re-import the demo and try again."
+                        androidx.media3.common.PlaybackException.ERROR_CODE_IO_PERMISSION_DENIED ->
+                            "CREATZ cannot access this audio file. Re-import it and grant file access."
+                        androidx.media3.common.PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+                        androidx.media3.common.PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED ->
+                            "This audio format is not supported."
+                        else -> "Playback failed (" + error.errorCodeName + "). Check the file and try again."
+                    }
+                }
             }
             controller.addListener(listener)
             onDispose { controller.removeListener(listener) }
