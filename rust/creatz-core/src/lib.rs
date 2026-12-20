@@ -151,7 +151,8 @@ pub fn remove_release(projects:&mut Vec<Release>, id:&str)->bool{
  #[test]fn add_release_rejects_duplicate_ids_without_mutation(){
   let mut projects=import_projects_json(DATA).unwrap();
   let before=projects.clone();
-  assert!(add_release(&mut projects,projects[0].clone()).is_err());
+  let duplicate=projects[0].clone();
+  assert!(add_release(&mut projects,duplicate).is_err());
   assert_eq!(projects,before);
  }
  #[test]fn imports_all_legacy_metadata(){let p=import_projects_json(DATA).unwrap();let r=&p[0];let t=&r.tracks[0];let d=&t.demos[0];assert_eq!(r.id,"legacy-release-1");assert_eq!(r.cover_uri,"content://cover/7");assert_eq!(r.cover_backup_path,"backup/cover.png");assert_eq!(t.bpm,"96");assert_eq!(t.musical_key,"E minor");assert_eq!(t.lyrics,"verse one");assert_eq!(t.production_notes,"soft synth bass");assert_eq!(d.audio_reference,"content://audio/2");assert_eq!(d.backup_path,"backup/v2.wav");assert!(d.favorite);}
