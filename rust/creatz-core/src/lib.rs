@@ -2,7 +2,7 @@
 use serde::{Deserialize,Serialize};
 use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -362,8 +362,15 @@ pub fn load_projects_file(path: &Path) -> Result<Option<String>, String> {
     if metadata.len() > MAX_PROJECT_FILE_BYTES {
         return Err("Project file exceeds the 4 MiB safety limit.".into());
     }
-    let raw = fs::read_to_string(path)
+    let file = fs::File::open(path)
+        .map_err(|error| format!("Could not open project file: {error}"))?;
+    let mut raw = String::new();
+    file.take(MAX_PROJECT_FILE_BYTES + 1)
+        .read_to_string(&mut raw)
         .map_err(|error| format!("Could not read project file: {error}"))?;
+    if raw.len() as u64 > MAX_PROJECT_FILE_BYTES {
+        return Err("Project file exceeds the 4 MiB safety limit.".into());
+    }
     let projects = import_projects_json(&raw)?;
     export_projects_json(&projects).map(Some)
 }
