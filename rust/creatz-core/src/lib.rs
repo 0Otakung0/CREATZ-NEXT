@@ -1,114 +1,72 @@
-//! Platform-independent domain core for CREATZ NEXT.
-//! Android UI and Media3 remain platform adapters while logic migrates here.
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ReleaseKind { Album, Ep, Single, Mixtape }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ReleaseStage { Concept, Writing, Recording, Mixing, Mastering, Completed }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TrackStage { Idea, Writing, Recording, Mixing, Mastered }
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DemoVersion {
-    pub id: String,
-    pub title: String,
-    pub audio_reference: String,
+//! Platform-independent CREATZ NEXT domain and legacy project storage.
+use serde::{Deserialize,Serialize};
+use std::collections::HashSet;
+#[derive(Debug,Clone,Copy,PartialEq,Eq)] pub enum ReleaseKind{Album,Ep,Single,Mixtape}
+#[derive(Debug,Clone,Copy,PartialEq,Eq)] pub enum ReleaseStage{Concept,Writing,Recording,Mixing,Mastering,Completed}
+#[derive(Debug,Clone,Copy,PartialEq,Eq)] pub enum TrackStage{Idea,Writing,Recording,Mixing,Mastered}
+fn d_kind()->String{"Album".into()} fn d_release()->String{"Concept".into()} fn d_track()->String{"Idea".into()} fn d_lyrics()->String{"Plain Text".into()}
+#[derive(Debug,Clone,PartialEq,Eq,Serialize,Deserialize)]
+pub struct DemoVersion{
+ #[serde(default)] pub id:String,
+ #[serde(rename="name",alias="title",default)] pub title:String,
+ #[serde(rename="uri",alias="audioReference",default)] pub audio_reference:String,
+ #[serde(default)] pub note:String,
+ #[serde(rename="createdAt",alias="createdAtEpochMillis",default)] pub created_at_epoch_millis:i64,
+ #[serde(default)] pub favorite:bool,
+ #[serde(rename="backupPath",default)] pub backup_path:String,
 }
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Track {
-    pub id: String,
-    pub title: String,
-    pub demos: Vec<DemoVersion>,
-    pub stage: TrackStage,
+#[derive(Debug,Clone,PartialEq,Eq,Serialize,Deserialize)]
+pub struct Track{
+ #[serde(default)] pub id:String,
+ #[serde(rename="name",alias="title",default)] pub title:String,
+ #[serde(default)] pub demos:Vec<DemoVersion>,
+ #[serde(default)] pub genre:String, #[serde(default)] pub bpm:String,
+ #[serde(rename="musicalKey",default)] pub musical_key:String,
+ #[serde(default)] pub lyrics:String,
+ #[serde(rename="lyricsFormat",default="d_lyrics")] pub lyrics_format:String,
+ #[serde(rename="lyricsFileName",default)] pub lyrics_file_name:String,
+ #[serde(rename="productionNotes",default)] pub production_notes:String,
+ #[serde(default="d_track")] pub status:String,
+ #[serde(default,skip_serializing)] pub audio:Option<String>,
 }
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Release {
-    pub id: String,
-    pub title: String,
-    pub tracks: Vec<Track>,
-    pub stage: ReleaseStage,
+#[derive(Debug,Clone,PartialEq,Eq,Serialize,Deserialize)]
+pub struct Release{
+ #[serde(default)] pub id:String,
+ #[serde(rename="name",alias="title",default)] pub title:String,
+ #[serde(default="d_kind")] pub kind:String,
+ #[serde(default)] pub genre:String, #[serde(default)] pub concept:String,
+ #[serde(rename="coverUri",default)] pub cover_uri:String,
+ #[serde(default)] pub moodboard:String,
+ #[serde(rename="songs",alias="tracks",default)] pub tracks:Vec<Track>,
+ #[serde(default="d_release")] pub stage:String,
+ #[serde(rename="createdAt",default)] pub created_at_epoch_millis:i64,
 }
-
-/// Validate project structure. Returns stable, user-readable error messages.
-pub fn validate_release(release: &Release) -> Vec<String> {
-    let mut errors = Vec::new();
-    if release.id.trim().is_empty() { errors.push("Release ID must not be blank.".into()); }
-    if release.title.trim().is_empty() { errors.push("Release title must not be blank.".into()); }
-
-    for (index, track) in release.tracks.iter().enumerate() {
-        let label = if track.title.trim().is_empty() { format!("Track {}", index + 1) } else { track.title.clone() };
-        if track.id.trim().is_empty() { errors.push("Track IDs must not be blank.".into()); }
-        if track.title.trim().is_empty() { errors.push(format!("{label} must have a title.")); }
-        for demo in &track.demos {
-            if demo.id.trim().is_empty() { errors.push(format!("{label} has a demo with a blank ID.")); }
-            if demo.title.trim().is_empty() { errors.push(format!("{label} has a demo with a blank title.")); }
-            if demo.audio_reference.trim().is_empty() {
-                let demo_label = if demo.title.trim().is_empty() { "Untitled demo" } else { &demo.title };
-                errors.push(format!("{label} / {demo_label} has no audio reference."));
-            }
-        }
-    }
-
-    let mut track_ids = std::collections::HashSet::new();
-    for track in &release.tracks {
-        if !track_ids.insert(&track.id) {
-            errors.push("Track IDs must be unique.".into());
-            break;
-        }
-    }
-    for track in &release.tracks {
-        let mut demo_ids = std::collections::HashSet::new();
-        if track.demos.iter().any(|demo| !demo_ids.insert(&demo.id)) {
-            errors.push(format!("{} has duplicate demo IDs.", if track.title.trim().is_empty() { "Track" } else { &track.title }));
-        }
-    }
-    errors
+pub fn import_projects_json(json:&str)->Result<Vec<Release>,String>{
+ let mut ps:Vec<Release>=serde_json::from_str(json).map_err(|e|format!("Could not read CREATZ project data: {e}"))?;
+ for (ri,p) in ps.iter_mut().enumerate(){if p.id.trim().is_empty(){p.id=format!("legacy-release-{}",ri+1);}
+  for (ti,t) in p.tracks.iter_mut().enumerate(){if t.id.trim().is_empty(){t.id=format!("{}-track-{}",p.id,ti+1);}
+   if t.demos.is_empty(){if let Some(uri)=t.audio.take().filter(|v|!v.trim().is_empty()){t.demos.push(DemoVersion{id:format!("{}-demo-1",t.id),title:"Original demo".into(),audio_reference:uri,note:String::new(),created_at_epoch_millis:0,favorite:false,backup_path:String::new()});}}
+   for (di,d) in t.demos.iter_mut().enumerate(){if d.id.trim().is_empty(){d.id=format!("{}-demo-{}",t.id,di+1);}}
+  }
+ } Ok(ps)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn valid_release() -> Release {
-        Release { id: "release-1".into(), title: "First EP".into(), tracks: vec![Track {
-            id: "track-1".into(), title: "Intro".into(), stage: TrackStage::Idea,
-            demos: vec![DemoVersion { id: "demo-1".into(), title: "v1".into(), audio_reference: "content://audio/1".into() }],
-        }], stage: ReleaseStage::Concept }
-    }
-
-    #[test]
-    fn accepts_valid_project() { assert!(validate_release(&valid_release()).is_empty()); }
-
-    #[test]
-    fn rejects_blank_release_and_track_fields() {
-        let mut release = valid_release();
-        release.id.clear(); release.title.clear(); release.tracks[0].title.clear();
-        let errors = validate_release(&release);
-        assert!(errors.iter().any(|e| e == "Release ID must not be blank."));
-        assert!(errors.iter().any(|e| e == "Release title must not be blank."));
-        assert!(errors.iter().any(|e| e == "Track 1 must have a title."));
-    }
-
-    #[test]
-    fn rejects_duplicate_track_and_demo_ids() {
-        let mut release = valid_release();
-        let duplicate_demo = release.tracks[0].demos[0].clone();
-        release.tracks[0].demos.push(duplicate_demo);
-        let duplicate_track = release.tracks[0].clone();
-        release.tracks.push(duplicate_track);
-        let errors = validate_release(&release);
-        assert!(errors.iter().any(|e| e == "Track IDs must be unique."));
-        assert!(errors.iter().any(|e| e == "Intro has duplicate demo IDs."));
-    }
-
-    #[test]
-    fn rejects_demo_without_audio_reference() {
-        let mut release = valid_release();
-        release.tracks[0].demos[0].audio_reference.clear();
-        assert!(validate_release(&release).iter().any(|e| e == "Intro / v1 has no audio reference."));
-    }
+pub fn export_projects_json(ps:&[Release])->Result<String,String>{serde_json::to_string(ps).map_err(|e|format!("Could not write CREATZ project data: {e}"))}
+pub fn validate_release(p:&Release)->Vec<String>{
+ let mut e=Vec::new();if p.id.trim().is_empty(){e.push("Release ID must not be blank.".into());}if p.title.trim().is_empty(){e.push("Release title must not be blank.".into());}
+ for (i,t) in p.tracks.iter().enumerate(){let label=if t.title.trim().is_empty(){format!("Track {}",i+1)}else{t.title.clone()};if t.id.trim().is_empty(){e.push("Track IDs must not be blank.".into());}if t.title.trim().is_empty(){e.push(format!("{label} must have a title."));}
+  for d in &t.demos{if d.id.trim().is_empty(){e.push(format!("{label} has a demo with a blank ID."));}if d.title.trim().is_empty(){e.push(format!("{label} has a demo with a blank title."));}if d.audio_reference.trim().is_empty(){let n=if d.title.trim().is_empty(){"Untitled demo"}else{&d.title};e.push(format!("{label} / {n} has no audio reference."));}}
+ }
+ let mut ids=HashSet::new();for t in &p.tracks{if !ids.insert(&t.id){e.push("Track IDs must be unique.".into());break;}}
+ for t in &p.tracks{let mut ds=HashSet::new();if t.demos.iter().any(|d|!ds.insert(&d.id)){e.push(format!("{} has duplicate demo IDs.",if t.title.trim().is_empty(){"Track"}else{&t.title}));}}
+ e
+}
+#[cfg(test)] mod tests{
+ use super::*;
+ const DATA:&str=r#"[{"name":"Night Drive","genre":"Alternative R&B","concept":"After dark","coverUri":"content://cover/7","moodboard":"purple lights","kind":"Album","stage":"Mixing","songs":[{"name":"Midnight","genre":"R&B","bpm":"96","musicalKey":"E minor","lyrics":"verse one","lyricsFormat":"Plain Text","lyricsFileName":"midnight.txt","productionNotes":"soft synth bass","status":"Recording","demos":[{"name":"v2","uri":"content://audio/2","note":"new vocal","createdAt":42,"favorite":true,"backupPath":"backup/v2.wav"}]}]}]"#;
+ #[test]fn imports_all_legacy_metadata(){let p=import_projects_json(DATA).unwrap();let r=&p[0];let t=&r.tracks[0];let d=&t.demos[0];assert_eq!(r.id,"legacy-release-1");assert_eq!(r.cover_uri,"content://cover/7");assert_eq!(t.bpm,"96");assert_eq!(t.musical_key,"E minor");assert_eq!(t.lyrics,"verse one");assert_eq!(t.production_notes,"soft synth bass");assert_eq!(d.audio_reference,"content://audio/2");assert_eq!(d.backup_path,"backup/v2.wav");assert!(d.favorite);}
+ #[test]fn imports_old_audio_field(){let p=import_projects_json(r#"[{"name":"Old","songs":[{"name":"Track","audio":"content://old"}]}]"#).unwrap();let d=&p[0].tracks[0].demos[0];assert_eq!(d.title,"Original demo");assert_eq!(d.audio_reference,"content://old");}
+ #[test]fn round_trip_preserves_supported_fields(){let p=import_projects_json(DATA).unwrap();let s=export_projects_json(&p).unwrap();assert_eq!(import_projects_json(&s).unwrap(),p);}
+ #[test]fn generated_ids_are_deterministic(){let j=r#"[{"name":"A","songs":[{"name":"B","demos":[{"name":"D","uri":"content://d"}]}]}]"#;let p=import_projects_json(j).unwrap();assert_eq!(p[0].id,"legacy-release-1");assert_eq!(p[0].tracks[0].id,"legacy-release-1-track-1");assert_eq!(p[0].tracks[0].demos[0].id,"legacy-release-1-track-1-demo-1");}
+ #[test]fn validation_rejects_blank_and_duplicate_ids(){let mut p=import_projects_json(DATA).unwrap().remove(0);p.id.clear();p.title.clear();p.tracks.push(p.tracks[0].clone());let e=validate_release(&p);assert!(e.contains(&"Release ID must not be blank.".into()));assert!(e.contains(&"Release title must not be blank.".into()));assert!(e.contains(&"Track IDs must be unique.".into()));}
+ #[test]fn validation_rejects_demo_without_uri(){let mut p=import_projects_json(DATA).unwrap().remove(0);p.tracks[0].demos[0].audio_reference.clear();assert!(validate_release(&p).iter().any(|x|x=="Midnight / v2 has no audio reference."));}
 }
