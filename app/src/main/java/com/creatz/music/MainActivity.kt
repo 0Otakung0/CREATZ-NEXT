@@ -355,8 +355,26 @@ private fun CREATZLoadingScreen() {
 private fun CREATZMainContent() {
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("creatz", 0) }
+    val rustProjectFile = remember(ctx) { File(ctx.filesDir, "creatz_next/projects.json") }
 
-    fun readProjects(): List<Project> = parseProjects(prefs.getString("projects", "[]") ?: "[]")
+    fun readProjects(): List<Project> {
+        val rustStoreIsAuthoritative = prefs.getBoolean("rust_project_store_authoritative", false)
+        if (rustStoreIsAuthoritative) {
+            RustAudioBridge.loadProjectFile(rustProjectFile.absolutePath)?.let { storedJson ->
+                return parseProjects(storedJson)
+            }
+        }
+
+        // One-time compatibility import from the previous SharedPreferences library.
+        val legacyJson = prefs.getString("projects", "[]") ?: "[]"
+        val normalizedJson = RustAudioBridge.normalizeProjectJson(legacyJson) ?: legacyJson
+        val migrated = RustAudioBridge.saveProjectFile(rustProjectFile.absolutePath, normalizedJson)
+        prefs.edit()
+            .putString("projects", normalizedJson)
+            .putBoolean("rust_project_store_authoritative", migrated)
+            .apply()
+        return parseProjects(normalizedJson)
+    }
 
     var projects by remember { mutableStateOf(readProjects()) }
     var autoAnalyze by remember { mutableStateOf(prefs.getBoolean("setting_auto_analyze", true)) }
@@ -447,6 +465,7 @@ private fun CREATZMainContent() {
     }
 
     val backupExecutor = remember { Executors.newSingleThreadExecutor() }
+    val projectStorageExecutor = remember { Executors.newSingleThreadExecutor() }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     val controllerFuture = remember(ctx) {
@@ -597,9 +616,29 @@ private fun CREATZMainContent() {
             android.util.Log.w("CREATZ", "Project validation warnings: ${errors.joinToString("; ")}")
         }
 
-        prefs.edit().putString("projects", serialized).apply()
+        // File sync/atomic rename runs off the UI thread to avoid stalling playback or Compose.
+        projectStorageExecutor.execute {
+            // Commit the recovery mirror first. If this fails, do not advance Rust storage.
+            val mirrorReady = prefs.edit()
+                .putString("projects", serialized)
+                .putBoolean("rust_project_store_authoritative", false)
+                .commit()
+            if (!mirrorReady) {
+                android.util.Log.e("CREATZ", "Project recovery mirror could not be committed.")
+                return@execute
+            }
 
-        // Keep generated Rust IDs in Compose state as well as SharedPreferences.
+            val rustSaved = RustAudioBridge.saveProjectFile(rustProjectFile.absolutePath, serialized)
+            if (rustSaved) {
+                if (!prefs.edit().putBoolean("rust_project_store_authoritative", true).commit()) {
+                    android.util.Log.w("CREATZ", "Rust storage succeeded; authority marker will be recovered from the compatibility mirror.")
+                }
+            } else {
+                android.util.Log.e("CREATZ", "Rust project storage failed; the compatibility library remains the recovery source.")
+            }
+        }
+
+        // Keep generated Rust IDs in Compose state as well as the persisted library.
         // Otherwise each save of an unsaved in-memory model could regenerate IDs.
         val normalized = parseProjects(serialized)
         if (normalized.size == projects.size) {
@@ -675,7 +714,7 @@ private fun CREATZMainContent() {
             }
         }
         projects = updatedProjects
-        prefs.edit().putString("projects", updatedJson).apply()
+        save()
         return true
     }
 
@@ -1121,9 +1160,18 @@ private fun CREATZMainContent() {
                             songs.getJSONObject(j).put("demos", validDemos)
                         }
                     }
-                    val restoredJson = restoredProjects.toString()
-                    if (!prefs.edit().putString("projects", restoredJson).commit()) {
-                        throw IllegalStateException("Could not save restored projects.")
+                    val restoredJson = RustAudioBridge.normalizeProjectJson(restoredProjects.toString())
+                        ?: restoredProjects.toString()
+                    val mirrorReady = prefs.edit()
+                        .putString("projects", restoredJson)
+                        .putBoolean("rust_project_store_authoritative", false)
+                        .commit()
+                    if (!mirrorReady) {
+                        throw IllegalStateException("Could not save the project recovery mirror.")
+                    }
+                    val rustSaved = RustAudioBridge.saveProjectFile(rustProjectFile.absolutePath, restoredJson)
+                    if (rustSaved && !prefs.edit().putBoolean("rust_project_store_authoritative", true).commit()) {
+                        android.util.Log.w("CREATZ", "Restored projects were saved in Rust; authority marker will be recovered from the mirror.")
                     }
                     mainHandler.post {
                         projects = parseProjects(restoredJson)

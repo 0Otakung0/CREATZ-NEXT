@@ -1,6 +1,13 @@
 //! Platform-independent CREATZ NEXT domain and legacy project storage.
 use serde::{Deserialize,Serialize};
 use std::collections::HashSet;
+use std::fs::{self, OpenOptions};
+use std::io::{Read, Write};
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+const MAX_PROJECT_FILE_BYTES: u64 = 4 * 1024 * 1024;
+static PROJECT_TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 #[derive(Debug,Clone,Copy,PartialEq,Eq)] pub enum ReleaseKind{Album,Ep,Single,Mixtape}
 #[derive(Debug,Clone,Copy,PartialEq,Eq)] pub enum ReleaseStage{Concept,Writing,Recording,Mixing,Mastering,Completed}
 #[derive(Debug,Clone,Copy,PartialEq,Eq)] pub enum TrackStage{Idea,Writing,Recording,Mixing,Mastered}
@@ -342,6 +349,74 @@ pub fn apply_track_demo_mutation(
     export_projects_json(&projects).map_err(|error| vec![error])
 }
 
+
+
+/// Load and normalize a project library from the app-private Rust-owned file.
+/// Missing files are reported as Ok(None), while malformed or oversized files are errors.
+pub fn load_projects_file(path: &Path) -> Result<Option<String>, String> {
+    if !path.exists() {
+        return Ok(None);
+    }
+    let metadata = fs::metadata(path)
+        .map_err(|error| format!("Could not inspect project file: {error}"))?;
+    if metadata.len() > MAX_PROJECT_FILE_BYTES {
+        return Err("Project file exceeds the 4 MiB safety limit.".into());
+    }
+    let file = fs::File::open(path)
+        .map_err(|error| format!("Could not open project file: {error}"))?;
+    let mut raw = String::new();
+    file.take(MAX_PROJECT_FILE_BYTES + 1)
+        .read_to_string(&mut raw)
+        .map_err(|error| format!("Could not read project file: {error}"))?;
+    if raw.len() as u64 > MAX_PROJECT_FILE_BYTES {
+        return Err("Project file exceeds the 4 MiB safety limit.".into());
+    }
+    let projects = import_projects_json(&raw)?;
+    export_projects_json(&projects).map(Some)
+}
+
+/// Persist normalized project JSON using a same-directory temporary file and atomic rename.
+/// The caller's existing file is left untouched when parsing or writing fails.
+pub fn save_projects_file(path: &Path, json: &str) -> Result<String, String> {
+    if json.len() as u64 > MAX_PROJECT_FILE_BYTES {
+        return Err("Project data exceeds the 4 MiB safety limit.".into());
+    }
+    let projects = import_projects_json(json)?;
+    let normalized = export_projects_json(&projects)?;
+    if normalized.len() as u64 > MAX_PROJECT_FILE_BYTES {
+        return Err("Normalized project data exceeds the 4 MiB safety limit.".into());
+    }
+    let parent = path.parent().ok_or_else(|| "Project file has no parent directory.".to_string())?;
+    fs::create_dir_all(parent)
+        .map_err(|error| format!("Could not create project storage directory: {error}"))?;
+    let file_name = path.file_name().and_then(|name| name.to_str())
+        .ok_or_else(|| "Project file name is invalid.".to_string())?;
+    let counter = PROJECT_TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let temp_path = parent.join(format!(".{file_name}.{}.{}.tmp", std::process::id(), counter));
+
+    let write_result = (|| -> Result<(), String> {
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp_path)
+            .map_err(|error| format!("Could not create temporary project file: {error}"))?;
+        file.write_all(normalized.as_bytes())
+            .map_err(|error| format!("Could not write project file: {error}"))?;
+        file.sync_all()
+            .map_err(|error| format!("Could not sync project file: {error}"))?;
+        drop(file);
+        fs::rename(&temp_path, path)
+            .map_err(|error| format!("Could not atomically replace project file: {error}"))?;
+        Ok(())
+    })();
+
+    if write_result.is_err() {
+        let _ = fs::remove_file(&temp_path);
+    }
+    write_result?;
+    Ok(normalized)
+}
+
 #[cfg(test)] mod tests{
  use super::*;
  const DATA:&str=r#"[{"name":"Night Drive","genre":"Alternative R&B","concept":"After dark","coverUri":"content://cover/7","coverBackupPath":"backup/cover.png","moodboard":"purple lights","kind":"Album","stage":"Mixing","songs":[{"name":"Midnight","genre":"R&B","bpm":"96","musicalKey":"E minor","lyrics":"verse one","lyricsFormat":"Plain Text","lyricsFileName":"midnight.txt","productionNotes":"soft synth bass","status":"Recording","demos":[{"name":"v2","uri":"content://audio/2","note":"new vocal","createdAt":42,"favorite":true,"backupPath":"backup/v2.wav"}]}]}]"#;
@@ -493,4 +568,46 @@ pub fn apply_track_demo_mutation(
   assert_eq!(lines[0].text,"สวัสดี");
   assert_eq!(lines[1].text,"");
  }
+}
+
+
+#[cfg(test)]
+mod project_file_storage_tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temporary_project_path() -> std::path::PathBuf {
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        std::env::temp_dir().join(format!("creatz-next-projects-{}-{nonce}/library.json", std::process::id()))
+    }
+
+    #[test]
+    fn project_file_round_trip_normalizes_legacy_ids() {
+        let path = temporary_project_path();
+        let legacy = r#"[{"name":"Night Drive","songs":[{"name":"Midnight","audio":"content://demo/1"}]}]"#;
+        let saved = save_projects_file(&path, legacy).unwrap();
+        assert!(saved.contains("legacy-release-1"));
+        let loaded = load_projects_file(&path).unwrap().unwrap();
+        let projects = import_projects_json(&loaded).unwrap();
+        assert_eq!(projects.len(), 1);
+        assert_eq!(projects[0].tracks[0].demos[0].audio_reference, "content://demo/1");
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn malformed_save_does_not_replace_existing_file() {
+        let path = temporary_project_path();
+        let valid = r#"[{"id":"release-1","name":"Night Drive","songs":[]}]"#;
+        save_projects_file(&path, valid).unwrap();
+        let before = fs::read_to_string(&path).unwrap();
+        assert!(save_projects_file(&path, "{not-json").is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), before);
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn missing_project_file_is_not_an_empty_success() {
+        let path = temporary_project_path();
+        assert_eq!(load_projects_file(&path).unwrap(), None);
+    }
 }

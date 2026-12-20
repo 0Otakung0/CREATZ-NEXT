@@ -1,7 +1,7 @@
 //! Rust audio DSP and JNI boundary for CREATZ NEXT.
 
 use jni::objects::{JByteBuffer, JClass, JFloatArray, JObject, JString};
-use jni::sys::{jfloatArray, jstring};
+use jni::sys::{jboolean, jfloatArray, jstring, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
 use std::ptr;
 
@@ -9,6 +9,47 @@ pub const VISUALIZER_BANDS: usize = 32;
 const MAX_PROJECT_JSON_BYTES: usize = 4 * 1024 * 1024;
 
 const MAX_LYRICS_BYTES: usize = 1_048_576;
+
+/// Read the Rust-owned project library from the app-private path.
+#[no_mangle]
+pub extern "system" fn Java_com_creatz_music_RustAudioBridge_nativeLoadProjectFile(
+    mut env: JNIEnv,
+    _this: JObject,
+    path: JString,
+) -> jstring {
+    let result = (|| -> jni::errors::Result<jstring> {
+        let path_value: String = env.get_string(&path)?.into();
+        if path_value.is_empty() || path_value.len() > 4096 {
+            return Ok(ptr::null_mut());
+        }
+        let loaded = match creatz_core::load_projects_file(std::path::Path::new(&path_value)) {
+            Ok(Some(json)) => json,
+            Ok(None) | Err(_) => return Ok(ptr::null_mut()),
+        };
+        let output = env.new_string(loaded)?;
+        Ok(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+/// Atomically save normalized project JSON through the Rust core.
+#[no_mangle]
+pub extern "system" fn Java_com_creatz_music_RustAudioBridge_nativeSaveProjectFile(
+    mut env: JNIEnv,
+    _this: JObject,
+    path: JString,
+    input: JString,
+) -> jboolean {
+    let result = (|| -> jni::errors::Result<bool> {
+        let path_value: String = env.get_string(&path)?.into();
+        let json: String = env.get_string(&input)?.into();
+        if path_value.is_empty() || path_value.len() > 4096 || json.len() > MAX_PROJECT_JSON_BYTES {
+            return Ok(false);
+        }
+        Ok(creatz_core::save_projects_file(std::path::Path::new(&path_value), &json).is_ok())
+    })();
+    if result.unwrap_or(false) { JNI_TRUE } else { JNI_FALSE }
+}
 
 /// Parse LRC lyric timestamps in Rust and return a compact JSON line array.
 #[no_mangle]
