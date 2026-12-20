@@ -714,7 +714,7 @@ private fun CREATZMainContent() {
             }
         }
         projects = updatedProjects
-        prefs.edit().putString("projects", updatedJson).apply()
+        save()
         return true
     }
 
@@ -1160,9 +1160,18 @@ private fun CREATZMainContent() {
                             songs.getJSONObject(j).put("demos", validDemos)
                         }
                     }
-                    val restoredJson = restoredProjects.toString()
-                    if (!prefs.edit().putString("projects", restoredJson).commit()) {
-                        throw IllegalStateException("Could not save restored projects.")
+                    val restoredJson = RustAudioBridge.normalizeProjectJson(restoredProjects.toString())
+                        ?: restoredProjects.toString()
+                    val mirrorReady = prefs.edit()
+                        .putString("projects", restoredJson)
+                        .putBoolean("rust_project_store_authoritative", false)
+                        .commit()
+                    if (!mirrorReady) {
+                        throw IllegalStateException("Could not save the project recovery mirror.")
+                    }
+                    val rustSaved = RustAudioBridge.saveProjectFile(rustProjectFile.absolutePath, restoredJson)
+                    if (rustSaved && !prefs.edit().putBoolean("rust_project_store_authoritative", true).commit()) {
+                        android.util.Log.w("CREATZ", "Restored projects were saved in Rust; authority marker will be recovered from the mirror.")
                     }
                     mainHandler.post {
                         projects = parseProjects(restoredJson)
