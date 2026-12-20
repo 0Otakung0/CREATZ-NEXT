@@ -461,7 +461,7 @@ pub fn apply_track_demo_mutation(
 
  #[test]
  fn lrc_parser_supports_fractional_and_multiple_timestamps() {
-  let lines=parse_lrc_lyrics("[00:01.2][02:34]Hello\\n[1:03.45]World");
+  let lines=parse_lrc_lyrics("[00:01.2][02:34]Hello\n[1:03.45]World");
   assert_eq!(lines.len(),3);
   assert_eq!(lines[0],LyricLine{start_ms:Some(1200),text:"Hello".into()});
   assert_eq!(lines[1],LyricLine{start_ms:Some(63450),text:"World".into()});
@@ -469,7 +469,7 @@ pub fn apply_track_demo_mutation(
  }
  #[test]
  fn lrc_parser_ignores_invalid_tags_and_sorts_timestamps() {
-  let lines=parse_lrc_lyrics("[ar:artist]\\n[00:10.00]Later\\n[00:02.00]Earlier\\nplain text");
+  let lines=parse_lrc_lyrics("[ar:artist]\n[00:10.00]Later\n[00:02.00]Earlier\nplain text");
   assert_eq!(lines.len(),2);
   assert_eq!(lines[0].text,"Earlier");
   assert_eq!(lines[0].start_ms,Some(2000));
@@ -478,7 +478,7 @@ pub fn apply_track_demo_mutation(
  }
  #[test]
  fn lrc_parser_preserves_unicode_and_empty_lyric_lines() {
-  let lines=parse_lrc_lyrics("[00:00.00]สวัสดี\\n[00:01.00]");
+  let lines=parse_lrc_lyrics("[00:00.00]สวัสดี\n[00:01.00]");
   assert_eq!(lines.len(),2);
   assert_eq!(lines[0].text,"สวัสดี");
   assert_eq!(lines[1].text,"");
