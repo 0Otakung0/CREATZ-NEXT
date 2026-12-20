@@ -97,9 +97,63 @@ pub fn validate_projects(projects:&[Release])->Vec<String>{
  }
  errors
 }
+/// Insert a release into a library after checking its domain invariants.
+pub fn add_release(projects:&mut Vec<Release>, release:Release)->Result<(),Vec<String>>{
+ let mut candidate=projects.clone();
+ candidate.push(release.clone());
+ let errors=validate_projects(&candidate);
+ if !errors.is_empty(){return Err(errors);}
+ projects.push(release);
+ Ok(())
+}
+
+/// Replace an existing release by stable ID. The original library is unchanged on failure.
+pub fn update_release(projects:&mut Vec<Release>, release:Release)->Result<(),Vec<String>>{
+ let Some(index)=projects.iter().position(|item|item.id==release.id) else {
+  return Err(vec!["Release to update was not found.".into()]);
+ };
+ let mut candidate=projects.clone();
+ candidate[index]=release.clone();
+ let errors=validate_projects(&candidate);
+ if !errors.is_empty(){return Err(errors);}
+ projects[index]=release;
+ Ok(())
+}
+
+/// Remove a release by stable ID. Returns false when no matching release exists.
+pub fn remove_release(projects:&mut Vec<Release>, id:&str)->bool{
+ if let Some(index)=projects.iter().position(|item|item.id==id){
+  projects.remove(index);
+  true
+ }else{false}
+}
+
 #[cfg(test)] mod tests{
  use super::*;
  const DATA:&str=r#"[{"name":"Night Drive","genre":"Alternative R&B","concept":"After dark","coverUri":"content://cover/7","coverBackupPath":"backup/cover.png","moodboard":"purple lights","kind":"Album","stage":"Mixing","songs":[{"name":"Midnight","genre":"R&B","bpm":"96","musicalKey":"E minor","lyrics":"verse one","lyricsFormat":"Plain Text","lyricsFileName":"midnight.txt","productionNotes":"soft synth bass","status":"Recording","demos":[{"name":"v2","uri":"content://audio/2","note":"new vocal","createdAt":42,"favorite":true,"backupPath":"backup/v2.wav"}]}]}]"#;
+ #[test]fn release_crud_uses_stable_ids_and_preserves_library_on_error(){
+  let mut projects=import_projects_json(DATA).unwrap();
+  let original=projects[0].clone();
+  let mut added=original.clone(); added.id="release-two".into(); added.title="Second".into();
+  assert!(add_release(&mut projects,added.clone()).is_ok());
+  assert_eq!(projects.len(),2);
+  let mut changed=added.clone(); changed.title="Updated".into();
+  assert!(update_release(&mut projects,changed).is_ok());
+  assert_eq!(projects[1].title,"Updated");
+  let before=projects.clone();
+  let mut invalid=projects[1].clone(); invalid.id=projects[0].id.clone();
+  assert!(update_release(&mut projects,invalid).is_err());
+  assert_eq!(projects,before);
+  assert!(remove_release(&mut projects,"release-two"));
+  assert_eq!(projects.len(),1);
+  assert!(!remove_release(&mut projects,"missing"));
+ }
+ #[test]fn add_release_rejects_duplicate_ids_without_mutation(){
+  let mut projects=import_projects_json(DATA).unwrap();
+  let before=projects.clone();
+  assert!(add_release(&mut projects,projects[0].clone()).is_err());
+  assert_eq!(projects,before);
+ }
  #[test]fn imports_all_legacy_metadata(){let p=import_projects_json(DATA).unwrap();let r=&p[0];let t=&r.tracks[0];let d=&t.demos[0];assert_eq!(r.id,"legacy-release-1");assert_eq!(r.cover_uri,"content://cover/7");assert_eq!(r.cover_backup_path,"backup/cover.png");assert_eq!(t.bpm,"96");assert_eq!(t.musical_key,"E minor");assert_eq!(t.lyrics,"verse one");assert_eq!(t.production_notes,"soft synth bass");assert_eq!(d.audio_reference,"content://audio/2");assert_eq!(d.backup_path,"backup/v2.wav");assert!(d.favorite);}
  #[test]fn imports_old_audio_field(){let p=import_projects_json(r#"[{"name":"Old","songs":[{"name":"Track","audio":"content://old"}]}]"#).unwrap();let d=&p[0].tracks[0].demos[0];assert_eq!(d.title,"Original demo");assert_eq!(d.audio_reference,"content://old");}
  #[test]fn round_trip_preserves_supported_fields(){let p=import_projects_json(DATA).unwrap();let s=export_projects_json(&p).unwrap();assert_eq!(import_projects_json(&s).unwrap(),p);}
