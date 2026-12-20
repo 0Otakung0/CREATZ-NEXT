@@ -371,6 +371,35 @@ mod tests {
     }
 
     #[test]
+    fn spectral_bands_reject_invalid_pcm_layouts_and_oversized_blocks() {
+        let pcm = vec![0x20_u8; 4096];
+        assert_eq!(spectral_bands_pcm_bytes(&pcm, 3, 1, 48_000), [0.0; VISUALIZER_BANDS]);
+        assert_eq!(spectral_bands_pcm_bytes(&pcm, 2, 0, 48_000), [0.0; VISUALIZER_BANDS]);
+        assert_eq!(spectral_bands_pcm_bytes(&pcm, 2, 9, 48_000), [0.0; VISUALIZER_BANDS]);
+        assert_eq!(spectral_bands_pcm_bytes(&pcm, 2, 1, 0), [0.0; VISUALIZER_BANDS]);
+
+        let oversized = vec![0_u8; 1_048_577];
+        assert_eq!(spectral_bands_pcm_bytes(&oversized, 2, 1, 48_000), [0.0; VISUALIZER_BANDS]);
+    }
+
+    #[test]
+    fn spectral_bands_ignore_non_finite_float_samples() {
+        let mut pcm = Vec::with_capacity(4096 * 4);
+        for index in 0..4096 {
+            let sample = if index % 13 == 0 {
+                f32::NAN
+            } else {
+                0.55 * (2.0 * std::f32::consts::PI * 440.0 * index as f32 / 48_000.0).sin()
+            };
+            pcm.extend_from_slice(&sample.to_le_bytes());
+        }
+
+        let levels = spectral_bands_pcm_bytes(&pcm, 4, 1, 48_000);
+        assert!(levels.iter().all(|value| value.is_finite() && (0.0..=1.0).contains(value)));
+        assert!(levels.iter().any(|value| *value > 0.05));
+    }
+
+    #[test]
     fn rejects_nan_by_clamping_behavior() {
         let levels = rms_slices(&[f32::NAN, 0.5, 0.5, 0.5], 1);
         assert!(levels.iter().all(|value| value.is_finite()));
