@@ -580,7 +580,16 @@ private fun CREATZMainContent() {
     }
 
     fun save() {
-        prefs.edit().putString("projects", serializeProjects(projects)).apply()    }
+        val serialized = serializeProjects(projects)
+        prefs.edit().putString("projects", serialized).apply()
+
+        // Keep generated Rust IDs in Compose state as well as SharedPreferences.
+        // Otherwise each save of an unsaved in-memory model could regenerate IDs.
+        val normalized = parseProjects(serialized)
+        if (normalized.size == projects.size) {
+            projects = normalized
+        }
+    }
 
     fun updateDemo(uri: String, transform: (DemoVersion) -> DemoVersion) {
         projects = projects.map { project ->
