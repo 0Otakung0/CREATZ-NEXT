@@ -184,7 +184,8 @@ pub extern "system" fn Java_com_creatz_music_RustAudioBridge_nativeAnalyzePcmBuf
         let address = env.get_direct_buffer_address(&pcm_buffer)?;
         if address.is_null() { return Ok(ptr::null_mut()); }
         let bytes = unsafe { std::slice::from_raw_parts(address, capacity as usize) };
-        if sample_rate < 8_000 { return Ok(ptr::null_mut()); }\n        let levels = spectral_bands_pcm_bytes(bytes, bytes_per_sample as usize, channels as usize, sample_rate as u32);
+        if sample_rate < 8_000 { return Ok(ptr::null_mut()); }
+        let levels = spectral_bands_pcm_bytes(bytes, bytes_per_sample as usize, channels as usize, sample_rate as u32);
         let output = env.new_float_array(VISUALIZER_BANDS as i32)?;
         env.set_float_array_region(&output, 0, &levels)?;
         Ok(output.into_raw())
