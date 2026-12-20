@@ -63,6 +63,8 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -2133,13 +2135,44 @@ private fun Placeholder(title: String, body: String) {
 @Composable
 private fun CoverArt(uri: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val bitmap = remember(uri) {
-        if (uri.isBlank()) null else runCatching {
-            context.contentResolver.openInputStream(Uri.parse(uri))?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
-        }.getOrNull()
+    // Album artwork can be several thousand pixels wide. Decode off the UI
+    // thread and sample it down before allocating a bitmap to avoid jank/OOM.
+    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(
+        initialValue = null,
+        key1 = uri,
+        key2 = context
+    ) {
+        value = withContext(Dispatchers.IO) {
+            if (uri.isBlank()) {
+                null
+            } else {
+                runCatching {
+                    val artworkUri = Uri.parse(uri)
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    context.contentResolver.openInputStream(artworkUri)?.use {
+                        BitmapFactory.decodeStream(it, null, bounds)
+                    }
+                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                        null
+                    } else {
+                        var sampleSize = 1
+                        while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > 768) {
+                            sampleSize *= 2
+                        }
+                        val options = BitmapFactory.Options().apply {
+                            inSampleSize = sampleSize
+                            inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+                        }
+                        context.contentResolver.openInputStream(artworkUri)?.use {
+                            BitmapFactory.decodeStream(it, null, options)?.asImageBitmap()
+                        }
+                    }
+                }.getOrNull()
+            }
+        }
     }
     Box(modifier.background(Color(0xFF443442), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-        if (bitmap != null) Image(bitmap, contentDescription = "Album artwork", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (bitmap != null) Image(bitmap!!, contentDescription = "Album artwork", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         else Icon(Icons.Default.Album, null, tint = Color.White, modifier = Modifier.size(30.dp))
     }
 }
