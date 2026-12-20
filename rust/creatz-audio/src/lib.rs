@@ -170,6 +170,7 @@ pub extern "system" fn Java_com_creatz_music_RustAudioBridge_nativeAnalyzePcmBuf
     pcm_buffer: JObject,
     bytes_per_sample: i32,
     channels: i32,
+    sample_rate: i32,
 ) -> jfloatArray {
     let result = (|| -> jni::errors::Result<jfloatArray> {
         if !matches!(bytes_per_sample, 2 | 4) || channels <= 0 || channels > 8 {
@@ -231,6 +232,33 @@ mod tests {
     fn handles_empty_and_invalid_channel_inputs() {
         assert_eq!(rms_slices(&[], 2), [0.0; VISUALIZER_BANDS]);
         assert_eq!(rms_slices(&[0.5, 0.5], 0), [0.0; VISUALIZER_BANDS]);
+    }
+
+    #[test]
+    fn spectral_bands_detect_low_and_high_tones_in_different_bands() {
+        fn tone_bytes(frequency: f32, sample_rate: u32) -> Vec<u8> {
+            (0..4096)
+                .flat_map(|i| {
+                    let sample = (0.6 * (2.0 * std::f32::consts::PI * frequency * i as f32 / sample_rate as f32).sin() * 32767.0) as i16;
+                    sample.to_le_bytes()
+                })
+                .collect()
+        }
+        let low_hz = visualizer_frequency(2, 48_000);
+        let high_hz = visualizer_frequency(27, 48_000);
+        let low = spectral_bands_pcm_bytes(&tone_bytes(low_hz, 48_000), 2, 1, 48_000);
+        let high = spectral_bands_pcm_bytes(&tone_bytes(high_hz, 48_000), 2, 1, 48_000);
+        let low_peak = low.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).unwrap().0;
+        let high_peak = high.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).unwrap().0;
+        assert!(low_peak < high_peak, "low peak {low_peak}, high peak {high_peak}");
+        assert!(low[2] > 0.1 && high[27] > 0.1);
+    }
+
+    #[test]
+    fn spectral_bands_reject_invalid_sample_rates_and_silence() {
+        let silence = vec![0_u8; 4096];
+        assert_eq!(spectral_bands_pcm_bytes(&silence, 2, 1, 48_000), [0.0; VISUALIZER_BANDS]);
+        assert_eq!(spectral_bands_pcm_bytes(&silence, 2, 1, 4_000), [0.0; VISUALIZER_BANDS]);
     }
 
     #[test]
