@@ -310,6 +310,29 @@ pub fn apply_track_demo_mutation(
   assert!(remove_demo(&mut projects,&release_id,&track_id,"draft-demo"));
   assert!(!remove_demo(&mut projects,&release_id,&track_id,"missing"));
  }
+
+ #[test]fn json_track_demo_mutations_are_atomic_and_round_trip(){
+  let original=export_projects_json(&import_projects_json(DATA).unwrap()).unwrap();
+  let projects=import_projects_json(&original).unwrap();
+  let release_id=projects[0].id.clone();
+  let track_id=projects[0].tracks[0].id.clone();
+  let track=r#"{\"id\":\"jni-track\",\"name\":\"JNI Track\"}"#;
+  let with_track=apply_track_demo_mutation(&original,"add_track",&release_id,"","",track).unwrap();
+  assert_eq!(import_projects_json(&with_track).unwrap()[0].tracks.len(),2);
+  let demo=r#"{\"id\":\"jni-demo\",\"name\":\"Metadata draft\"}"#;
+  let with_demo=apply_track_demo_mutation(&with_track,"add_demo",&release_id,&track_id,"",demo).unwrap();
+  assert_eq!(import_projects_json(&with_demo).unwrap()[0].tracks[0].demos.len(),2);
+  let updated=r#"{\"id\":\"jni-demo\",\"name\":\"Updated metadata\"}"#;
+  let with_updated=apply_track_demo_mutation(&with_demo,"update_demo",&release_id,&track_id,"",updated).unwrap();
+  assert_eq!(import_projects_json(&with_updated).unwrap()[0].tracks[0].demos[1].title,"Updated metadata");
+  let removed=apply_track_demo_mutation(&with_updated,"remove_demo",&release_id,&track_id,"jni-demo","null").unwrap();
+  assert_eq!(import_projects_json(&removed).unwrap()[0].tracks[0].demos.len(),1);
+  let removed_track=apply_track_demo_mutation(&removed,"remove_track",&release_id,"jni-track","","null").unwrap();
+  assert_eq!(import_projects_json(&removed_track).unwrap()[0].tracks.len(),1);
+  assert!(apply_track_demo_mutation(&original,"unknown",&release_id,&track_id,"","null").is_err());
+  assert!(apply_track_demo_mutation(&original,"add_track",&release_id,"","","not-json").is_err());
+ }
+
  #[test]fn imports_all_legacy_metadata(){let p=import_projects_json(DATA).unwrap();let r=&p[0];let t=&r.tracks[0];let d=&t.demos[0];assert_eq!(r.id,"legacy-release-1");assert_eq!(r.cover_uri,"content://cover/7");assert_eq!(r.cover_backup_path,"backup/cover.png");assert_eq!(t.bpm,"96");assert_eq!(t.musical_key,"E minor");assert_eq!(t.lyrics,"verse one");assert_eq!(t.production_notes,"soft synth bass");assert_eq!(d.audio_reference,"content://audio/2");assert_eq!(d.backup_path,"backup/v2.wav");assert!(d.favorite);}
  #[test]fn imports_old_audio_field(){let p=import_projects_json(r#"[{"name":"Old","songs":[{"name":"Track","audio":"content://old"}]}]"#).unwrap();let d=&p[0].tracks[0].demos[0];assert_eq!(d.title,"Original demo");assert_eq!(d.audio_reference,"content://old");}
  #[test]fn round_trip_preserves_supported_fields(){let p=import_projects_json(DATA).unwrap();let s=export_projects_json(&p).unwrap();assert_eq!(import_projects_json(&s).unwrap(),p);}
