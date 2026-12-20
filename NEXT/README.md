@@ -26,6 +26,16 @@ Initial layers:
 - `playback`: playback/session coordination.
 - `analysis`: offline key/BPM analysis interfaces and implementations.
 
+## Local project persistence
+
+`NextProjectStore` stores the Next release library in the dedicated Android preference file `creatz_next_projects_v1`, under the `release_library` key. It serializes release metadata, track details, lyrics, demo references, and artwork references into a versioned JSON document.
+
+- The store never reads or writes Main's legacy `creatz/projects` preference.
+- The full library is validated before a save is committed.
+- A malformed or unsupported stored document returns a failure; it is not silently replaced with an empty library.
+- Audio and artwork bytes are not copied into the database. Only app-managed content references are stored.
+- Call `load()` and `save()` off the main thread because saving uses a synchronous commit for a clear success/failure result.
+
 ## Quality gates
 
 - Keep domain logic free of Android dependencies.
