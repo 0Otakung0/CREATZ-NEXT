@@ -57,6 +57,7 @@ import android.provider.OpenableColumns
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
+import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.Executor
 import java.util.zip.ZipEntry
@@ -598,6 +599,36 @@ private fun CREATZMainContent() {
         }
     }
 
+    /**
+     * Prefer Rust for Track/Demo mutations. The Kotlin fallback remains for devices
+     * where the native library cannot be loaded, preserving the existing save path.
+     */
+    fun applyRustTrackDemoMutation(
+        operation: String,
+        releaseId: String,
+        trackId: String = "",
+        entityId: String = "",
+        entityJson: String = "null"
+    ): Boolean {
+        val normalizedInput = serializeProjects(projects)
+        val normalizedState = parseProjects(normalizedInput)
+        if (normalizedState.size != projects.size) return false
+        projects = normalizedState
+        val updatedJson = RustAudioBridge.applyTrackDemoMutation(
+            projectJson = normalizedInput,
+            operation = operation,
+            releaseId = releaseId,
+            trackId = trackId,
+            entityId = entityId,
+            entityJson = entityJson
+        ) ?: return false
+        val updatedProjects = parseProjects(updatedJson)
+        if (updatedProjects.size != projects.size) return false
+        projects = updatedProjects
+        prefs.edit().putString("projects", updatedJson).apply()
+        return true
+    }
+
     fun updateDemo(uri: String, transform: (DemoVersion) -> DemoVersion) {
         projects = projects.map { project ->
             project.copy(songs = project.songs.map { song ->
@@ -963,16 +994,29 @@ private fun CREATZMainContent() {
             val nextNumber = song.demos.size + 1
             val demo = DemoVersion(
                 name = if (nextNumber == 1) "Original demo" else "Demo $nextNumber",
-                uri = uri.toString()
+                uri = uri.toString(),
+                id = UUID.randomUUID().toString()
             )
-            projects = projects.toMutableList().also { list ->
-                list[albumIndex] = project.copy(
-                    songs = project.songs.toMutableList().also { songs ->
-                        songs[trackIndex] = song.copy(demos = song.demos + demo)
-                    }
-                )
+            val demoJson = JSONObject()
+                .put("id", demo.id).put("name", demo.name).put("uri", demo.uri)
+                .put("note", demo.note).put("createdAt", demo.createdAt)
+                .put("favorite", demo.favorite).put("backupPath", demo.backupPath).toString()
+            val usedRust = applyRustTrackDemoMutation(
+                operation = "add_demo",
+                releaseId = project.id,
+                trackId = song.id,
+                entityJson = demoJson
+            )
+            if (!usedRust) {
+                projects = projects.toMutableList().also { list ->
+                    list[albumIndex] = project.copy(
+                        songs = project.songs.toMutableList().also { songs ->
+                            songs[trackIndex] = song.copy(demos = song.demos + demo)
+                        }
+                    )
+                }
+                save()
             }
-            save()
             if (autoAnalyze) startAnalysis(uri.toString(), showDialog = false)
         }
     }
@@ -1503,8 +1547,27 @@ private fun CREATZMainContent() {
                                     Button(onClick = {
                                         if (songName.isNotBlank() && opened in projects.indices) {
                                             val current = projects[opened]
-                                            projects = projects.toMutableList().also { it[opened] = current.copy(songs = current.songs + Song(songName.trim())) }
-                                            songName = ""; save()
+                                            val newTrack = Song(songName.trim(), id = UUID.randomUUID().toString())
+                                            val trackJson = JSONObject()
+                                                .put("id", newTrack.id).put("name", newTrack.name)
+                                                .put("demos", JSONArray()).put("genre", newTrack.genre)
+                                                .put("bpm", newTrack.bpm).put("musicalKey", newTrack.musicalKey)
+                                                .put("lyrics", newTrack.lyrics).put("lyricsFormat", newTrack.lyricsFormat)
+                                                .put("lyricsFileName", newTrack.lyricsFileName)
+                                                .put("productionNotes", newTrack.productionNotes)
+                                                .put("status", newTrack.status).toString()
+                                            val usedRust = applyRustTrackDemoMutation(
+                                                operation = "add_track",
+                                                releaseId = current.id,
+                                                entityJson = trackJson
+                                            )
+                                            if (!usedRust) {
+                                                projects = projects.toMutableList().also {
+                                                    it[opened] = current.copy(songs = current.songs + newTrack)
+                                                }
+                                                save()
+                                            }
+                                            songName = ""
                                         }
                                     }, modifier = Modifier.padding(top = 10.dp)) {
                                         Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Add track")
@@ -1946,10 +2009,33 @@ private fun CREATZMainContent() {
                                 lyricsFileName = trackLyricsFileName, productionNotes = trackProductionNotes,
                                 status = trackStatus.trim().ifBlank { "Idea" }
                             )
-                            projects = projects.toMutableList().also { list ->
-                                list[opened] = project.copy(songs = project.songs.toMutableList().also { it[editingTrack] = updatedSong })
+                            val trackJson = JSONObject()
+                                .put("id", updatedSong.id).put("name", updatedSong.name)
+                                .put("demos", JSONArray().also { array ->
+                                    updatedSong.demos.forEach { demo ->
+                                        array.put(JSONObject().put("id", demo.id).put("name", demo.name)
+                                            .put("uri", demo.uri).put("note", demo.note)
+                                            .put("createdAt", demo.createdAt).put("favorite", demo.favorite)
+                                            .put("backupPath", demo.backupPath))
+                                    }
+                                })
+                                .put("genre", updatedSong.genre).put("bpm", updatedSong.bpm)
+                                .put("musicalKey", updatedSong.musicalKey).put("lyrics", updatedSong.lyrics)
+                                .put("lyricsFormat", updatedSong.lyricsFormat)
+                                .put("lyricsFileName", updatedSong.lyricsFileName)
+                                .put("productionNotes", updatedSong.productionNotes)
+                                .put("status", updatedSong.status).toString()
+                            val usedRust = applyRustTrackDemoMutation(
+                                operation = "update_track",
+                                releaseId = project.id,
+                                entityJson = trackJson
+                            )
+                            if (!usedRust) {
+                                projects = projects.toMutableList().also { list ->
+                                    list[opened] = project.copy(songs = project.songs.toMutableList().also { it[editingTrack] = updatedSong })
+                                }
+                                save()
                             }
-                            save()
                         }
                         showTrackEditor = false
                     }) { Text("Save details") }
