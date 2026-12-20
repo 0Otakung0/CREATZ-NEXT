@@ -6,8 +6,8 @@ import com.creatz.next.domain.NextDemoVersion
 import com.creatz.next.domain.NextProjectValidator
 import com.creatz.next.domain.NextRelease
 import com.creatz.next.domain.NextReleaseKind
-import com.creatz.next.domain.NextReleaseStage
 import com.creatz.next.domain.NextArtwork
+import com.creatz.next.domain.NextReleaseStage
 import com.creatz.next.domain.NextTrack
 import com.creatz.next.domain.NextTrackStage
 import org.json.JSONArray
@@ -42,7 +42,7 @@ class NextProjectStore(context: Context) {
 
     /** Validates the complete library before committing it as one preference value. */
     fun save(releases: List<NextRelease>): Result<Unit> = runCatching {
-        val errors = releases.flatMap(NextProjectValidator::validate)
+        val errors = releases.flatMap { release -> NextProjectValidator.validate(release) }
         require(errors.isEmpty()) { errors.joinToString(separator = "\n") }
         val root = JSONObject()
             .put("schemaVersion", SCHEMA_VERSION)
