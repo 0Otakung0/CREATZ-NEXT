@@ -385,6 +385,8 @@ private fun CREATZMainContent() {
     var editName by remember { mutableStateOf("") }
     var editNote by remember { mutableStateOf("") }
     var showDemoEditor by remember { mutableStateOf(false) }
+    var pendingDeleteDemoId by remember { mutableStateOf<String?>(null) }
+    var showDeleteDemoConfirm by remember { mutableStateOf(false) }
     var compareA by remember { mutableStateOf<String?>(null) }
     var compareB by remember { mutableStateOf<String?>(null) }
     var editingTrack by remember { mutableIntStateOf(-1) }
@@ -666,6 +668,41 @@ private fun CREATZMainContent() {
             })
         }
         save()
+    }
+
+    fun deleteDemo(demoId: String): Boolean {
+        if (demoId.isBlank()) return false
+        val matches = projects.flatMap { release ->
+            release.songs.flatMap { track ->
+                track.demos.filter { it.id == demoId }.map { demo -> Triple(release, track, demo) }
+            }
+        }
+        if (matches.size != 1) {
+            android.util.Log.w("CREATZ", "Skipped demo deletion: expected one stable ID match, found ${matches.size}.")
+            return false
+        }
+        val (release, track, demo) = matches.single()
+        val removedByRust = applyRustLibraryMutation(
+            operation = "remove_demo",
+            releaseId = release.id,
+            trackId = track.id,
+            entityId = demo.id
+        )
+        if (!removedByRust) {
+            projects = projects.map { item ->
+                item.copy(songs = item.songs.map { song ->
+                    song.copy(demos = song.demos.filterNot { it.id == demoId })
+                })
+            }
+            save()
+        }
+        if (activeDemoUri == demo.uri) stopPlayback()
+        if (selectedPlayerUri == demo.uri) selectedPlayerUri = null
+        if (compareA == demo.uri) compareA = null
+        if (compareB == demo.uri) compareB = null
+        analysisResults.remove(demo.uri)
+        analysisStates.remove(demo.uri)
+        true
     }
 
     fun startAnalysis(uri: String, showDialog: Boolean = true) {
@@ -1472,6 +1509,10 @@ private fun CREATZMainContent() {
                                             IconButton(onClick = {
                                                 editingDemoId = demo.id; editName = demo.name; editNote = demo.note; showDemoEditor = true
                                             }) { Icon(Icons.Default.MoreHoriz, "Edit demo", tint = muted) }
+                                            IconButton(onClick = {
+                                                pendingDeleteDemoId = demo.id
+                                                showDeleteDemoConfirm = true
+                                            }) { Icon(Icons.Default.DeleteOutline, "Delete demo", tint = muted) }
                                         }
                                         Spacer(Modifier.height(8.dp))
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2172,6 +2213,41 @@ private fun CREATZMainContent() {
                 },
                 dismissButton = {
                     TextButton(onClick = { if (!metadataBusy) showMetadataEditor = false }) { Text("Cancel") }
+                }
+            )
+        }
+        if (showDeleteDemoConfirm) {
+            val targetDemo = pendingDeleteDemoId?.let { id ->
+                projects.asSequence().flatMap { it.songs.asSequence() }
+                    .flatMap { it.demos.asSequence() }.firstOrNull { it.id == id }
+            }
+            AlertDialog(
+                onDismissRequest = {
+                    showDeleteDemoConfirm = false
+                    pendingDeleteDemoId = null
+                },
+                title = { Text("Delete demo version?") },
+                text = {
+                    Text(
+                        targetDemo?.let { "Delete \"${it.name}\"? This only removes it from this release and does not delete the original audio file." }
+                            ?: "This demo is no longer available."
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = targetDemo != null,
+                        onClick = {
+                            pendingDeleteDemoId?.let { deleteDemo(it) }
+                            showDeleteDemoConfirm = false
+                            pendingDeleteDemoId = null
+                        }
+                    ) { Text("Delete demo", color = accent) }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        showDeleteDemoConfirm = false
+                        pendingDeleteDemoId = null
+                    }) { Text("Cancel") }
                 }
             )
         }
