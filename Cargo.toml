@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["rust/creatz-core"]
+members = ["rust/creatz-core", "rust/creatz-audio"]
 
 [workspace.package]
 edition = "2021"

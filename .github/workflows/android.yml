@@ -43,6 +43,8 @@ jobs:
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
       - name: Install Rust Android target
         run: rustup target add aarch64-linux-android
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
       - name: Run unit tests
         run: gradle --stacktrace :app:testDebugUnitTest
       - name: Compile Kotlin sources
