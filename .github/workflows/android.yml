@@ -29,8 +29,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
-      - name: Install cargo-ndk
-        run: cargo install cargo-ndk --locked
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -43,10 +41,8 @@ jobs:
           packages: platform-tools
       - name: Install Android SDK and NDK
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
-      - name: Install Rust Android target and cargo-ndk
-        run: |
-          rustup target add aarch64-linux-android
-          cargo install cargo-ndk --locked
+      - name: Install Rust Android target
+        run: rustup target add aarch64-linux-android
       - name: Run unit tests
         run: gradle --stacktrace :app:testDebugUnitTest
       - name: Compile Kotlin sources

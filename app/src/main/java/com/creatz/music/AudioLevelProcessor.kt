@@ -10,8 +10,6 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import kotlin.math.sqrt
 
 /**
  * A lock-free snapshot feed from the decoded PCM stream to the UI.
@@ -61,27 +59,33 @@ class AudioLevelProcessor : BaseAudioProcessor() {
             val analysis = inputBuffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
             val frameCount = analysis.remaining() / (bytesPerSample * channels)
             if (frameCount > 0) {
-                val sums = DoubleArray(32)
-                val counts = IntArray(32)
-                for (frame in 0 until frameCount) {
-                    val band = (frame * 32 / frameCount).coerceIn(0, 31)
-                    var frameEnergy = 0.0
-                    repeat(channels) {
-                        val sample = when (encoding) {
-                            C.ENCODING_PCM_16BIT -> analysis.short.toFloat() / 32768f
-                            C.ENCODING_PCM_FLOAT -> analysis.float.coerceIn(-1f, 1f)
-                            else -> 0f
+                val rustLevels = RustAudioBridge.analyzePcmBuffer(analysis, bytesPerSample, channels)
+                if (rustLevels != null) {
+                    AudioLevelStore.publish(rustLevels)
+                } else {
+                    // Keep a Kotlin fallback if the native library is unavailable.
+                    val sums = DoubleArray(32)
+                    val counts = IntArray(32)
+                    for (frame in 0 until frameCount) {
+                        val band = (frame * 32 / frameCount).coerceIn(0, 31)
+                        var frameEnergy = 0.0
+                        repeat(channels) {
+                            val sample = when (encoding) {
+                                C.ENCODING_PCM_16BIT -> analysis.short.toFloat() / 32768f
+                                C.ENCODING_PCM_FLOAT -> analysis.float.coerceIn(-1f, 1f)
+                                else -> 0f
+                            }
+                            frameEnergy += sample.toDouble() * sample.toDouble()
                         }
-                        frameEnergy += sample.toDouble() * sample.toDouble()
+                        sums[band] += frameEnergy / channels
+                        counts[band]++
                     }
-                    sums[band] += frameEnergy / channels
-                    counts[band]++
+                    val levels = FloatArray(32) { index ->
+                        if (counts[index] == 0) 0f
+                        else (kotlin.math.sqrt(sums[index] / counts[index]).toFloat() * 2.1f).coerceIn(0f, 1f)
+                    }
+                    AudioLevelStore.publish(levels)
                 }
-                val levels = FloatArray(32) { index ->
-                    if (counts[index] == 0) 0f
-                    else (sqrt(sums[index] / counts[index]).toFloat() * 2.1f).coerceIn(0f, 1f)
-                }
-                AudioLevelStore.publish(levels)
             }
         }
 

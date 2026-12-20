@@ -1,6 +1,6 @@
 //! Rust audio DSP and JNI boundary for CREATZ NEXT.
 
-use jni::objects::{JClass, JFloatArray};
+use jni::objects::{JClass, JFloatArray, JObject};
 use jni::sys::jfloatArray;
 use jni::JNIEnv;
 use std::ptr;
@@ -32,6 +32,70 @@ pub fn rms_slices(samples: &[f32], channels: usize) -> [f32; VISUALIZER_BANDS] {
         }
     }
     levels
+}
+
+
+/// Analyze a direct PCM ByteBuffer without copying its samples into a Java float array.
+/// bytes_per_sample is 2 for signed PCM16LE or 4 for PCM float32LE.
+pub fn rms_slices_pcm_bytes(data: &[u8], bytes_per_sample: usize, channels: usize) -> [f32; VISUALIZER_BANDS] {
+    let mut levels = [0.0_f32; VISUALIZER_BANDS];
+    if !matches!(bytes_per_sample, 2 | 4) || channels == 0 || channels > 8 {
+        return levels;
+    }
+    let frame_bytes = bytes_per_sample * channels;
+    let frames = data.len() / frame_bytes;
+    if frames == 0 { return levels; }
+    let mut sums = [0.0_f64; VISUALIZER_BANDS];
+    let mut counts = [0_u32; VISUALIZER_BANDS];
+    for frame in 0..frames {
+        let band = (frame * VISUALIZER_BANDS / frames).min(VISUALIZER_BANDS - 1);
+        let mut energy = 0.0_f64;
+        for channel in 0..channels {
+            let offset = frame * frame_bytes + channel * bytes_per_sample;
+            let sample = if bytes_per_sample == 2 {
+                i16::from_le_bytes([data[offset], data[offset + 1]]) as f32 / 32768.0
+            } else {
+                let raw = f32::from_le_bytes([data[offset], data[offset + 1], data[offset + 2], data[offset + 3]]);
+                if raw.is_finite() { raw.clamp(-1.0, 1.0) } else { 0.0 }
+            };
+            energy += (sample as f64) * (sample as f64);
+        }
+        sums[band] += energy / channels as f64;
+        counts[band] += 1;
+    }
+    for band in 0..VISUALIZER_BANDS {
+        if counts[band] > 0 {
+            levels[band] = ((sums[band] / counts[band] as f64).sqrt() as f32 * 2.1).clamp(0.0, 1.0);
+        }
+    }
+    levels
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_creatz_music_RustAudioBridge_nativeAnalyzePcmBuffer(
+    mut env: JNIEnv,
+    _this: JObject,
+    pcm_buffer: JObject,
+    bytes_per_sample: i32,
+    channels: i32,
+) -> jfloatArray {
+    let result = (|| -> jni::errors::Result<jfloatArray> {
+        if !matches!(bytes_per_sample, 2 | 4) || channels <= 0 || channels > 8 {
+            return Ok(ptr::null_mut());
+        }
+        let capacity = env.get_direct_buffer_capacity(&pcm_buffer)?;
+        if capacity <= 0 || capacity > 1_048_576 {
+            return Ok(ptr::null_mut());
+        }
+        let address = env.get_direct_buffer_address(&pcm_buffer)?;
+        if address.is_null() { return Ok(ptr::null_mut()); }
+        let bytes = unsafe { std::slice::from_raw_parts(address, capacity as usize) };
+        let levels = rms_slices_pcm_bytes(bytes, bytes_per_sample as usize, channels as usize);
+        let output = env.new_float_array(VISUALIZER_BANDS as i32)?;
+        env.set_float_array_region(&output, 0, &levels)?;
+        Ok(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
 }
 
 /// JNI smoke-test entry point. Kotlin passes a bounded mono/stereo float block and receives 32 RMS slices.
@@ -74,6 +138,22 @@ mod tests {
     fn handles_empty_and_invalid_channel_inputs() {
         assert_eq!(rms_slices(&[], 2), [0.0; VISUALIZER_BANDS]);
         assert_eq!(rms_slices(&[0.5, 0.5], 0), [0.0; VISUALIZER_BANDS]);
+    }
+
+    #[test]
+    fn pcm16_bytes_produce_active_rms_slices() {
+        let samples = vec![0x00, 0x20, 0x00, 0x20];
+        let levels = rms_slices_pcm_bytes(&samples, 2, 1);
+        assert!(levels.iter().any(|value| *value > 0.0));
+    }
+
+    #[test]
+    fn pcm_float_bytes_handle_nan_and_invalid_formats() {
+        let mut samples = Vec::new();
+        samples.extend_from_slice(&f32::NAN.to_le_bytes());
+        samples.extend_from_slice(&0.5_f32.to_le_bytes());
+        assert!(rms_slices_pcm_bytes(&samples, 4, 1).iter().all(|v| v.is_finite()));
+        assert_eq!(rms_slices_pcm_bytes(&samples, 3, 1), [0.0; VISUALIZER_BANDS]);
     }
 
     #[test]

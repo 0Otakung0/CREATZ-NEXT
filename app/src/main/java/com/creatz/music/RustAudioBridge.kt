@@ -1,5 +1,7 @@
 package com.creatz.music
 
+import java.nio.ByteBuffer
+
 /** Narrow JNI boundary for Rust DSP. Loaded lazily so Android UI can report a clear failure. */
 object RustAudioBridge {
     @Volatile private var loadAttempted = false
@@ -14,7 +16,17 @@ object RustAudioBridge {
         return loadSucceeded
     }
 
-    /** Returns 32 time-domain RMS slices, or null if native code is unavailable or rejects the input. */
+    /** Reads a direct PCM buffer without allocating a Java-side copy of its samples. */
+    fun analyzePcmBuffer(buffer: ByteBuffer, bytesPerSample: Int, channels: Int): FloatArray? {
+        if (!isAvailable() || !buffer.isDirect || buffer.remaining() > MAX_BUFFER_BYTES ||
+            bytesPerSample !in listOf(2, 4) || channels !in 1..8) return null
+        val view = buffer.slice()
+        return runCatching { nativeAnalyzePcmBuffer(view, bytesPerSample, channels) }
+            .getOrNull()
+            ?.takeIf { it.size == VISUALIZER_BANDS }
+    }
+
+    /** Float-array entry point retained for diagnostics and tests. */
     fun analyzePcm(samples: FloatArray, channels: Int = 1): FloatArray? {
         if (!isAvailable() || samples.size > MAX_SAMPLES || channels !in 1..8) return null
         return runCatching { nativeAnalyzePcm(samples, channels) }
@@ -22,8 +34,10 @@ object RustAudioBridge {
             ?.takeIf { it.size == VISUALIZER_BANDS }
     }
 
+    private external fun nativeAnalyzePcmBuffer(buffer: ByteBuffer, bytesPerSample: Int, channels: Int): FloatArray
     private external fun nativeAnalyzePcm(samples: FloatArray, channels: Int): FloatArray
 
+    private const val MAX_BUFFER_BYTES = 1_048_576
     private const val MAX_SAMPLES = 262_144
     private const val VISUALIZER_BANDS = 32
 }
