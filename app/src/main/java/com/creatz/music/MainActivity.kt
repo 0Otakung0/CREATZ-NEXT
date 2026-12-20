@@ -1648,18 +1648,36 @@ private fun CREATZMainContent() {
                 confirmButton = {
                     TextButton(onClick = {
                         if (opened in projects.indices && editReleaseName.isNotBlank()) {
-                            projects = projects.toMutableList().also { list ->
-                                list[opened] = list[opened].copy(
-                                    name = editReleaseName.trim(),
-                                    genre = editReleaseGenre.trim(),
-                                    concept = editReleaseDescription.trim(),
-                                    coverUri = editReleaseCoverUri,
-                                    stage = editReleaseStage
-                                )
+                            val updated = projects[opened].copy(
+                                name = editReleaseName.trim(),
+                                genre = editReleaseGenre.trim(),
+                                concept = editReleaseDescription.trim(),
+                                coverUri = editReleaseCoverUri,
+                                stage = editReleaseStage
+                            )
+                            val releaseJson = JSONArray(serializeProjects(listOf(updated))).getJSONObject(0).toString()
+                            val nativeAvailable = RustAudioBridge.isAvailable()
+                            val operation = if (nativeAvailable) RustAudioBridge.applyProjectOperation(
+                                serializeProjects(projects), "update", targetId = updated.id, releaseJson = releaseJson
+                            ) else null
+                            val saved = if (nativeAvailable) {
+                                if (operation?.projectsJson != null) {
+                                    projects = parseProjects(operation.projectsJson)
+                                    save()
+                                    true
+                                } else {
+                                    android.util.Log.w("CREATZ", "Rust update release failed: " + (operation?.errors?.joinToString() ?: "native operation unavailable"))
+                                    false
+                                }
+                            } else {
+                                projects = projects.toMutableList().also { it[opened] = updated }
+                                save()
+                                true
                             }
-                            save()
+                            if (saved) showEditz = false
+                        } else {
+                            showEditz = false
                         }
-                        showEditz = false
                     }) { Text("Save") }
                 },
                 dismissButton = { TextButton(onClick = { showEditz = false }) { Text("Cancel") } }
@@ -2091,20 +2109,41 @@ private fun CREATZMainContent() {
                             val title = albumName.trim()
                             val created = if (projectKind == "Single") {
                                 Project(title, genre.trim(), concept.trim(),
-                                    songs = listOf(Song(singleTrackName.trim().ifBlank { title })),
-                                    kind = "Single")
+                                    songs = listOf(Song(singleTrackName.trim().ifBlank { title },
+                                        id = java.util.UUID.randomUUID().toString())),
+                                    kind = "Single", id = java.util.UUID.randomUUID().toString())
                             } else {
-                                Project(title, genre.trim(), concept.trim(), kind = "Album")
+                                Project(title, genre.trim(), concept.trim(),
+                                    kind = "Album", id = java.util.UUID.randomUUID().toString())
                             }
-                            projects = projects + created
-                            save()
-                            albumName = ""
-                            singleTrackName = ""
-                            concept = ""
-                            showDialog = false
-                            page = 2
-                            opened = -1
-                            selectedTrack = -1
+                            val releaseJson = JSONArray(serializeProjects(listOf(created))).getJSONObject(0).toString()
+                            val nativeAvailable = RustAudioBridge.isAvailable()
+                            val operation = if (nativeAvailable) RustAudioBridge.applyProjectOperation(
+                                serializeProjects(projects), "add", releaseJson = releaseJson
+                            ) else null
+                            val saved = if (nativeAvailable) {
+                                if (operation?.projectsJson != null) {
+                                    projects = parseProjects(operation.projectsJson)
+                                    save()
+                                    true
+                                } else {
+                                    android.util.Log.w("CREATZ", "Rust add release failed: " + (operation?.errors?.joinToString() ?: "native operation unavailable"))
+                                    false
+                                }
+                            } else {
+                                projects = projects + created
+                                save()
+                                true
+                            }
+                            if (saved) {
+                                albumName = ""
+                                singleTrackName = ""
+                                concept = ""
+                                showDialog = false
+                                page = 2
+                                opened = -1
+                                selectedTrack = -1
+                            }
                         }
                     }) { Text("Create") }
                 },

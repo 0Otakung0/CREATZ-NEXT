@@ -2,6 +2,8 @@ package com.creatz.music
 
 import java.nio.ByteBuffer
 
+data class RustProjectOperationResult(val projectsJson: String?, val errors: List<String>)
+
 /** Narrow JNI boundary for Rust DSP. Loaded lazily so Android UI can report a clear failure. */
 object RustAudioBridge {
     @Volatile private var loadAttempted = false
@@ -76,7 +78,8 @@ object RustAudioBridge {
             ?.takeIf { it.size == VISUALIZER_BANDS }
     }
 
-    private external fun nativeApplyProjectOperation(projectsJson: String, operation: String, targetId: String, releaseJson: String): String\n    private external fun nativeNormalizeProjectJson(json: String): String
+    private external fun nativeApplyProjectOperation(projectsJson: String, operation: String, targetId: String, releaseJson: String): String
+    private external fun nativeNormalizeProjectJson(json: String): String
     private external fun nativeValidateProjectJson(json: String): String
     private external fun nativeAnalyzePcmBuffer(buffer: ByteBuffer, bytesPerSample: Int, channels: Int): FloatArray
     private external fun nativeAnalyzePcm(samples: FloatArray, channels: Int): FloatArray
