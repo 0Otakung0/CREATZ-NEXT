@@ -91,7 +91,7 @@ class AudioLevelProcessor : BaseAudioProcessor() {
         output.flip()
     }
 
-    override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
+    override fun onFlush() {
         AudioLevelStore.reset()
     }
 
