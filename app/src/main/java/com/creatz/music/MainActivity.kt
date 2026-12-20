@@ -704,7 +704,7 @@ private fun CREATZMainContent() {
         if (compareB == demo.uri) compareB = null
         analysisResults.remove(demo.uri)
         analysisStates.remove(demo.uri)
-        true
+        return true
     }
 
     fun deleteTrack(trackId: String): Boolean {
@@ -732,10 +732,10 @@ private fun CREATZMainContent() {
             save()
         }
         val removedUris = track.demos.map { it.uri }.toSet()
-        if (activeDemoUri in removedUris) stopPlayback()
-        if (selectedPlayerUri in removedUris) selectedPlayerUri = null
-        if (compareA in removedUris) compareA = null
-        if (compareB in removedUris) compareB = null
+        if (activeDemoUri?.let { it in removedUris } == true) stopPlayback()
+        if (selectedPlayerUri?.let { it in removedUris } == true) selectedPlayerUri = null
+        if (compareA?.let { it in removedUris } == true) compareA = null
+        if (compareB?.let { it in removedUris } == true) compareB = null
         removedUris.forEach { uri ->
             analysisResults.remove(uri)
             analysisStates.remove(uri)
