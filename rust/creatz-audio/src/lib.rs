@@ -19,7 +19,8 @@ pub fn rms_slices(samples: &[f32], channels: usize) -> [f32; VISUALIZER_BANDS] {
         let band = (frame * VISUALIZER_BANDS / frames).min(VISUALIZER_BANDS - 1);
         let mut energy = 0.0_f64;
         for channel in 0..channels {
-            let sample = samples[frame * channels + channel].clamp(-1.0, 1.0) as f64;
+            let raw = samples[frame * channels + channel];
+            let sample = if raw.is_finite() { raw.clamp(-1.0, 1.0) as f64 } else { 0.0 };
             energy += sample * sample;
         }
         sums[band] += energy / channels as f64;
