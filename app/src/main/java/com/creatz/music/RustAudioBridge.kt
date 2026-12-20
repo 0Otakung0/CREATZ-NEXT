@@ -26,6 +26,23 @@ object RustAudioBridge {
             ?.takeIf { it.size == VISUALIZER_BANDS }
     }
 
+    /** Load the Rust-owned app-private project file. Null means missing, corrupt, or unavailable. */
+    fun loadProjectFile(path: String): String? {
+        if (!isAvailable() || path.toByteArray(Charsets.UTF_8).size > MAX_PATH_BYTES) return null
+        return runCatching { nativeLoadProjectFile(path) }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
+    }
+
+    /** Persist project JSON atomically in Rust. False keeps the legacy preference fallback active. */
+    fun saveProjectFile(path: String, json: String): Boolean {
+        if (!isAvailable() ||
+            path.toByteArray(Charsets.UTF_8).size > MAX_PATH_BYTES ||
+            json.toByteArray(Charsets.UTF_8).size > MAX_PROJECT_JSON_BYTES
+        ) return false
+        return runCatching { nativeSaveProjectFile(path, json) }.getOrDefault(false)
+    }
+
     /** Normalize project data in Rust; null keeps the Kotlin compatibility fallback active. */
     fun normalizeProjectJson(json: String): String? {
         if (!isAvailable() || json.toByteArray(Charsets.UTF_8).size > MAX_PROJECT_JSON_BYTES) return null
@@ -85,6 +102,8 @@ object RustAudioBridge {
             ?.takeIf { it.size == VISUALIZER_BANDS }
     }
 
+    private external fun nativeLoadProjectFile(path: String): String?
+    private external fun nativeSaveProjectFile(path: String, json: String): Boolean
     private external fun nativeParseLrcLyrics(content: String): String
     private external fun nativeNormalizeProjectJson(json: String): String
     private external fun nativeApplyTrackDemoMutation(projectJson: String, operation: String, releaseId: String, trackId: String, entityId: String, entityJson: String): String
@@ -93,6 +112,7 @@ object RustAudioBridge {
     private external fun nativeAnalyzePcm(samples: FloatArray, channels: Int): FloatArray
 
     private const val MAX_PROJECT_JSON_BYTES = 4 * 1024 * 1024
+    private const val MAX_PATH_BYTES = 4096
     private const val MAX_LYRICS_BYTES = 1_048_576
     private val LIBRARY_MUTATION_OPERATIONS = setOf("add_release", "update_release", "remove_release", "add_track", "update_track", "remove_track", "add_demo", "update_demo", "remove_demo")
     private const val MAX_BUFFER_BYTES = 1_048_576
