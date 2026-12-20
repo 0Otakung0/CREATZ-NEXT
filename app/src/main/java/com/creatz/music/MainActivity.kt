@@ -760,9 +760,10 @@ private fun CREATZMainContent() {
             })
         }
         save()
+        cleanupUnusedMediaReferences(setOf(demo.uri))
     }
 
-(demoId: String): Boolean {
+    fun deleteDemo(demoId: String): Boolean {
         if (demoId.isBlank()) return false
         val matches = projects.flatMap { release ->
             release.songs.flatMap { track ->
