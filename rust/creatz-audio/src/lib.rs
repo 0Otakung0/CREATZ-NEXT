@@ -224,12 +224,18 @@ pub fn spectral_bands_pcm_bytes(
 ) -> [f32; VISUALIZER_BANDS] {
     let mut levels = [0.0_f32; VISUALIZER_BANDS];
     if sample_rate < 8_000 || data.len() > 1_048_576 { return levels; }
-    let Some(samples) = decode_mono_pcm(data, bytes_per_sample, channels) else { return levels; };
+    let Some(mut samples) = decode_mono_pcm(data, bytes_per_sample, channels) else { return levels; };
     let n = samples.len();
     if n < 64 { return levels; }
-    let window_sum: f32 = (0..n)
-        .map(|i| 0.5 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / (n - 1) as f32).cos())
-        .sum();
+
+    // Apply the Hann window once per PCM block, not once for every spectral band.
+    // This removes 31 redundant cosine passes while keeping the same Goertzel input.
+    let mut window_sum = 0.0_f32;
+    for (index, sample) in samples.iter_mut().enumerate() {
+        let window = 0.5 - 0.5 * (2.0 * std::f32::consts::PI * index as f32 / (n - 1) as f32).cos();
+        *sample *= window;
+        window_sum += window;
+    }
     if window_sum <= 0.0 { return levels; }
 
     for band in 0..VISUALIZER_BANDS {
@@ -238,9 +244,8 @@ pub fn spectral_bands_pcm_bytes(
         let coefficient = 2.0 * omega.cos();
         let mut q1 = 0.0_f32;
         let mut q2 = 0.0_f32;
-        for (index, sample) in samples.iter().enumerate() {
-            let window = 0.5 - 0.5 * (2.0 * std::f32::consts::PI * index as f32 / (n - 1) as f32).cos();
-            let q0 = sample * window + coefficient * q1 - q2;
+        for sample in &samples {
+            let q0 = sample * 1.0 + coefficient * q1 - q2;
             q2 = q1;
             q1 = q0;
         }
