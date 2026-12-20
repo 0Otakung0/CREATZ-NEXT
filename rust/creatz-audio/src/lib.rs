@@ -94,6 +94,58 @@ pub fn rms_slices(samples: &[f32], channels: usize) -> [f32; VISUALIZER_BANDS] {
 }
 
 
+/// Compute time-domain RMS slices directly from interleaved little-endian PCM bytes.
+/// The input is bounded and malformed/incomplete frames are ignored safely.
+pub fn rms_slices_pcm_bytes(
+    data: &[u8],
+    bytes_per_sample: usize,
+    channels: usize,
+) -> [f32; VISUALIZER_BANDS] {
+    let mut levels = [0.0_f32; VISUALIZER_BANDS];
+    if !matches!(bytes_per_sample, 2 | 4) || channels == 0 || channels > 8
+        || data.len() > 1_048_576
+    {
+        return levels;
+    }
+
+    let Some(frame_bytes) = bytes_per_sample.checked_mul(channels) else {
+        return levels;
+    };
+    let frames = data.len() / frame_bytes;
+    if frames == 0 {
+        return levels;
+    }
+
+    let mut sums = [0.0_f64; VISUALIZER_BANDS];
+    let mut counts = [0_u32; VISUALIZER_BANDS];
+    for frame in 0..frames {
+        let band = (frame * VISUALIZER_BANDS / frames).min(VISUALIZER_BANDS - 1);
+        let mut energy = 0.0_f64;
+        for channel in 0..channels {
+            let offset = frame * frame_bytes + channel * bytes_per_sample;
+            let sample = if bytes_per_sample == 2 {
+                i16::from_le_bytes([data[offset], data[offset + 1]]) as f32 / 32768.0
+            } else {
+                let value = f32::from_le_bytes([
+                    data[offset], data[offset + 1], data[offset + 2], data[offset + 3],
+                ]);
+                if value.is_finite() { value.clamp(-1.0, 1.0) } else { 0.0 }
+            };
+            energy += (sample as f64) * (sample as f64);
+        }
+        sums[band] += energy / channels as f64;
+        counts[band] += 1;
+    }
+
+    for band in 0..VISUALIZER_BANDS {
+        if counts[band] > 0 {
+            levels[band] = ((sums[band] / counts[band] as f64).sqrt() as f32 * 2.1)
+                .clamp(0.0, 1.0);
+        }
+    }
+    levels
+}
+
 /// Decode a bounded PCM block into mono samples without changing the playback buffer.
 fn decode_mono_pcm(data: &[u8], bytes_per_sample: usize, channels: usize) -> Option<Vec<f32>> {
     if !matches!(bytes_per_sample, 2 | 4) || channels == 0 || channels > 8 {
