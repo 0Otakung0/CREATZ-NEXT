@@ -36,6 +36,7 @@ pub struct Release{
  #[serde(default="d_kind")] pub kind:String,
  #[serde(default)] pub genre:String, #[serde(default)] pub concept:String,
  #[serde(rename="coverUri",default)] pub cover_uri:String,
+ #[serde(rename="coverBackupPath",default)] pub cover_backup_path:String,
  #[serde(default)] pub moodboard:String,
  #[serde(rename="songs",alias="tracks",default)] pub tracks:Vec<Track>,
  #[serde(default="d_release")] pub stage:String,
@@ -62,8 +63,8 @@ pub fn validate_release(p:&Release)->Vec<String>{
 }
 #[cfg(test)] mod tests{
  use super::*;
- const DATA:&str=r#"[{"name":"Night Drive","genre":"Alternative R&B","concept":"After dark","coverUri":"content://cover/7","moodboard":"purple lights","kind":"Album","stage":"Mixing","songs":[{"name":"Midnight","genre":"R&B","bpm":"96","musicalKey":"E minor","lyrics":"verse one","lyricsFormat":"Plain Text","lyricsFileName":"midnight.txt","productionNotes":"soft synth bass","status":"Recording","demos":[{"name":"v2","uri":"content://audio/2","note":"new vocal","createdAt":42,"favorite":true,"backupPath":"backup/v2.wav"}]}]}]"#;
- #[test]fn imports_all_legacy_metadata(){let p=import_projects_json(DATA).unwrap();let r=&p[0];let t=&r.tracks[0];let d=&t.demos[0];assert_eq!(r.id,"legacy-release-1");assert_eq!(r.cover_uri,"content://cover/7");assert_eq!(t.bpm,"96");assert_eq!(t.musical_key,"E minor");assert_eq!(t.lyrics,"verse one");assert_eq!(t.production_notes,"soft synth bass");assert_eq!(d.audio_reference,"content://audio/2");assert_eq!(d.backup_path,"backup/v2.wav");assert!(d.favorite);}
+ const DATA:&str=r#"[{"name":"Night Drive","genre":"Alternative R&B","concept":"After dark","coverUri":"content://cover/7","coverBackupPath":"backup/cover.png","moodboard":"purple lights","kind":"Album","stage":"Mixing","songs":[{"name":"Midnight","genre":"R&B","bpm":"96","musicalKey":"E minor","lyrics":"verse one","lyricsFormat":"Plain Text","lyricsFileName":"midnight.txt","productionNotes":"soft synth bass","status":"Recording","demos":[{"name":"v2","uri":"content://audio/2","note":"new vocal","createdAt":42,"favorite":true,"backupPath":"backup/v2.wav"}]}]}]"#;
+ #[test]fn imports_all_legacy_metadata(){let p=import_projects_json(DATA).unwrap();let r=&p[0];let t=&r.tracks[0];let d=&t.demos[0];assert_eq!(r.id,"legacy-release-1");assert_eq!(r.cover_uri,"content://cover/7");assert_eq!(r.cover_backup_path,"backup/cover.png");assert_eq!(t.bpm,"96");assert_eq!(t.musical_key,"E minor");assert_eq!(t.lyrics,"verse one");assert_eq!(t.production_notes,"soft synth bass");assert_eq!(d.audio_reference,"content://audio/2");assert_eq!(d.backup_path,"backup/v2.wav");assert!(d.favorite);}
  #[test]fn imports_old_audio_field(){let p=import_projects_json(r#"[{"name":"Old","songs":[{"name":"Track","audio":"content://old"}]}]"#).unwrap();let d=&p[0].tracks[0].demos[0];assert_eq!(d.title,"Original demo");assert_eq!(d.audio_reference,"content://old");}
  #[test]fn round_trip_preserves_supported_fields(){let p=import_projects_json(DATA).unwrap();let s=export_projects_json(&p).unwrap();assert_eq!(import_projects_json(&s).unwrap(),p);}
  #[test]fn generated_ids_are_deterministic(){let j=r#"[{"name":"A","songs":[{"name":"B","demos":[{"name":"D","uri":"content://d"}]}]}]"#;let p=import_projects_json(j).unwrap();assert_eq!(p[0].id,"legacy-release-1");assert_eq!(p[0].tracks[0].id,"legacy-release-1-track-1");assert_eq!(p[0].tracks[0].demos[0].id,"legacy-release-1-track-1-demo-1");}

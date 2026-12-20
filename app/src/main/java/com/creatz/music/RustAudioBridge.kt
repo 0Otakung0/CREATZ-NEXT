@@ -26,6 +26,14 @@ object RustAudioBridge {
             ?.takeIf { it.size == VISUALIZER_BANDS }
     }
 
+    /** Normalize project data in Rust; null keeps the Kotlin compatibility fallback active. */
+    fun normalizeProjectJson(json: String): String? {
+        if (!isAvailable() || json.toByteArray(Charsets.UTF_8).size > MAX_PROJECT_JSON_BYTES) return null
+        return runCatching { nativeNormalizeProjectJson(json) }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
+    }
+
     /** Float-array entry point retained for diagnostics and tests. */
     fun analyzePcm(samples: FloatArray, channels: Int = 1): FloatArray? {
         if (!isAvailable() || samples.size > MAX_SAMPLES || channels !in 1..8) return null
@@ -34,9 +42,11 @@ object RustAudioBridge {
             ?.takeIf { it.size == VISUALIZER_BANDS }
     }
 
+    private external fun nativeNormalizeProjectJson(json: String): String
     private external fun nativeAnalyzePcmBuffer(buffer: ByteBuffer, bytesPerSample: Int, channels: Int): FloatArray
     private external fun nativeAnalyzePcm(samples: FloatArray, channels: Int): FloatArray
 
+    private const val MAX_PROJECT_JSON_BYTES = 4 * 1024 * 1024
     private const val MAX_BUFFER_BYTES = 1_048_576
     private const val MAX_SAMPLES = 262_144
     private const val VISUALIZER_BANDS = 32

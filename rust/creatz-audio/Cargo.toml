@@ -10,3 +10,4 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 jni = "0.21"
+creatz-core = { path = "../creatz-core" }

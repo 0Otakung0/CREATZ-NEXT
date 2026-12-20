@@ -1,11 +1,40 @@
 //! Rust audio DSP and JNI boundary for CREATZ NEXT.
 
-use jni::objects::{JByteBuffer, JClass, JFloatArray, JObject};
-use jni::sys::jfloatArray;
+use jni::objects::{JByteBuffer, JClass, JFloatArray, JObject, JString};
+use jni::sys::{jfloatArray, jstring};
 use jni::JNIEnv;
 use std::ptr;
 
 pub const VISUALIZER_BANDS: usize = 32;
+const MAX_PROJECT_JSON_BYTES: usize = 4 * 1024 * 1024;
+
+/// Normalize legacy and current project JSON using the Rust domain model.
+/// Invalid or oversized input returns null so Kotlin can preserve its fallback path.
+#[no_mangle]
+pub extern "system" fn Java_com_creatz_music_RustAudioBridge_nativeNormalizeProjectJson(
+    mut env: JNIEnv,
+    _this: JObject,
+    input: JString,
+) -> jstring {
+    let result = (|| -> jni::errors::Result<jstring> {
+        let json: String = env.get_string(&input)?.into();
+        if json.len() > MAX_PROJECT_JSON_BYTES {
+            return Ok(ptr::null_mut());
+        }
+        let projects = match creatz_core::import_projects_json(&json) {
+            Ok(projects) => projects,
+            Err(_) => return Ok(ptr::null_mut()),
+        };
+        let normalized = match creatz_core::export_projects_json(&projects) {
+            Ok(value) => value,
+            Err(_) => return Ok(ptr::null_mut()),
+        };
+        let output = env.new_string(normalized)?;
+        Ok(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 
 /// Compute 32 time-domain RMS slices. This intentionally does not claim to be FFT frequency bands.
 pub fn rms_slices(samples: &[f32], channels: usize) -> [f32; VISUALIZER_BANDS] {

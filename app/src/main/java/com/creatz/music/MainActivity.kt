@@ -132,7 +132,9 @@ data class DemoVersion(
     val uri: String,
     val note: String = "",
     val createdAt: Long = System.currentTimeMillis(),
-    val favorite: Boolean = false
+    val favorite: Boolean = false,
+    val backupPath: String = "",
+    val id: String = ""
 )
 data class Song(
     val name: String,
@@ -144,7 +146,8 @@ data class Song(
     val lyricsFormat: String = "Plain Text",
     val lyricsFileName: String = "",
     val productionNotes: String = "",
-    val status: String = "Idea"
+    val status: String = "Idea",
+    val id: String = ""
 )
 data class Project(
     val name: String,
@@ -154,16 +157,21 @@ data class Project(
     val coverUri: String = "",
     val moodboard: String = "",
     val kind: String = "Album",
-    val stage: String = "Concept"
+    val stage: String = "Concept",
+    val coverBackupPath: String = "",
+    val id: String = ""
 )
 
 private fun parseProjects(json: String): List<Project> = runCatching {
-    val arr = JSONArray(json)
+    val normalized = RustAudioBridge.normalizeProjectJson(json) ?: json
+    val arr = JSONArray(normalized)
     (0 until arr.length()).map { i ->
         val p = arr.getJSONObject(i)
-        val songs = p.optJSONArray("songs") ?: JSONArray()
+        val songs = p.optJSONArray("songs") ?: p.optJSONArray("tracks") ?: JSONArray()
         Project(
-            p.optString("name"), p.optString("genre"), p.optString("concept"),
+            p.optString("name", p.optString("title")),
+            p.optString("genre"),
+            p.optString("concept"),
             (0 until songs.length()).map { j ->
                 val s = songs.getJSONObject(j)
                 val versions = s.optJSONArray("demos")
@@ -171,11 +179,13 @@ private fun parseProjects(json: String): List<Project> = runCatching {
                     (0 until versions.length()).map { k ->
                         val d = versions.getJSONObject(k)
                         DemoVersion(
-                            name = d.optString("name", "Demo ${k + 1}"),
-                            uri = d.optString("uri"),
+                            name = d.optString("name", d.optString("title", "Demo ${k + 1}")),
+                            uri = d.optString("uri", d.optString("audioReference")),
                             note = d.optString("note"),
                             createdAt = d.optLong("createdAt", 0L),
-                            favorite = d.optBoolean("favorite", false)
+                            favorite = d.optBoolean("favorite", false),
+                            backupPath = d.optString("backupPath"),
+                            id = d.optString("id")
                         )
                     }.filter { it.uri.isNotBlank() }
                 } else {
@@ -183,20 +193,23 @@ private fun parseProjects(json: String): List<Project> = runCatching {
                     if (legacy.isNotBlank()) listOf(DemoVersion("Original demo", legacy)) else emptyList()
                 }
                 Song(
-                    name = s.optString("name"), demos = demos,
+                    name = s.optString("name", s.optString("title")),
+                    demos = demos,
                     genre = s.optString("genre"), bpm = s.optString("bpm"),
                     musicalKey = s.optString("musicalKey"), lyrics = s.optString("lyrics"),
                     lyricsFormat = s.optString("lyricsFormat", "Plain Text"),
                     lyricsFileName = s.optString("lyricsFileName"),
                     productionNotes = s.optString("productionNotes"),
-                    status = s.optString("status", "Idea")
+                    status = s.optString("status", "Idea"),
+                    id = s.optString("id")
                 )
-            }
-        ).copy(
+            },
             coverUri = p.optString("coverUri"),
             moodboard = p.optString("moodboard"),
             kind = p.optString("kind", "Album").let { if (it == "Single") "Single" else "Album" },
-            stage = p.optString("stage", "Concept").ifBlank { "Concept" }
+            stage = p.optString("stage", "Concept").ifBlank { "Concept" },
+            coverBackupPath = p.optString("coverBackupPath"),
+            id = p.optString("id")
         )
     }
 }.getOrDefault(emptyList())
@@ -210,14 +223,16 @@ private fun serializeProjects(source: List<Project>, backupPaths: Map<String, St
             s.demos.forEach { d ->
                 val path = backupPaths?.get(d.uri)
                 demos.put(JSONObject()
+                    .put("id", d.id)
                     .put("name", d.name)
                     .put("uri", if (backupPaths == null) d.uri else (path ?: ""))
-                    .put("backupPath", path ?: "")
+                    .put("backupPath", if (backupPaths == null) d.backupPath else (path ?: ""))
                     .put("note", d.note)
                     .put("createdAt", d.createdAt)
                     .put("favorite", d.favorite))
             }
             songs.put(JSONObject()
+                .put("id", s.id)
                 .put("name", s.name).put("demos", demos)
                 .put("genre", s.genre).put("bpm", s.bpm)
                 .put("musicalKey", s.musicalKey).put("lyrics", s.lyrics)
@@ -225,13 +240,14 @@ private fun serializeProjects(source: List<Project>, backupPaths: Map<String, St
                 .put("productionNotes", s.productionNotes).put("status", s.status))
         }
         val coverPath = backupPaths?.get(p.coverUri)
-        arr.put(JSONObject().put("name", p.name).put("genre", p.genre)
+        arr.put(JSONObject().put("id", p.id).put("name", p.name).put("genre", p.genre)
             .put("concept", p.concept).put("songs", songs)
             .put("coverUri", if (backupPaths == null) p.coverUri else (coverPath ?: ""))
-            .put("coverBackupPath", coverPath ?: "")
+            .put("coverBackupPath", if (backupPaths == null) p.coverBackupPath else (coverPath ?: ""))
             .put("moodboard", p.moodboard).put("kind", p.kind).put("stage", p.stage))
     }
-    return arr.toString()
+    val json = arr.toString()
+    return RustAudioBridge.normalizeProjectJson(json) ?: json
 }
 
 private object IncomingAudioIntent {
