@@ -9,12 +9,17 @@ val ciVersionName = System.getenv("CREATZ_VERSION_NAME") ?: "0.1.$ciVersionCode"
 val hasPersistentSigningKey = !System.getenv("CREATZ_KEYSTORE_PATH").isNullOrBlank()
 val media3Version = "1.5.1"
 
+val rustOutputDir = layout.buildDirectory.dir("generated/rustJniLibs")
+
 android {
+    sourceSets.getByName("main").jniLibs.srcDir(rustOutputDir)
+
     namespace = "com.creatz.music"
     compileSdk = 35
 
     defaultConfig {
         applicationId = "com.creatz.music"
+        ndk { abiFilters += listOf("arm64-v8a") }
         minSdk = 26
         targetSdk = 35
         versionCode = ciVersionCode
@@ -64,6 +69,19 @@ android {
         compose = true
     }
 }
+
+val buildRustAndroid by tasks.registering(Exec::class) {
+    val outputDir = rustOutputDir.get().asFile
+    outputs.dir(outputDir)
+    doFirst { outputDir.mkdirs() }
+    commandLine(
+        "cargo", "ndk", "-t", "arm64-v8a", "-o", outputDir.absolutePath,
+        "build", "--release", "-p", "creatz-audio"
+    )
+    workingDir = rootProject.projectDir
+}
+
+tasks.named("preBuild").configure { dependsOn(buildRustAndroid) }
 
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))

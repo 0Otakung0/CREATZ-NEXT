@@ -19,8 +19,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Run Rust core tests
-        run: cargo test --workspace --locked
+      - name: Run Rust workspace tests
+        run: cargo test --workspace
 
   build:
     runs-on: ubuntu-latest
@@ -36,8 +36,12 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
-      - name: Install Android SDK
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Install Android SDK and NDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+      - name: Install Rust Android target and cargo-ndk
+        run: |
+          rustup target add aarch64-linux-android
+          cargo install cargo-ndk --locked
       - name: Run unit tests
         run: gradle --stacktrace :app:testDebugUnitTest
       - name: Compile Kotlin sources
