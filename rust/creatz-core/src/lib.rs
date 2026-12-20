@@ -53,13 +53,49 @@ pub fn import_projects_json(json:&str)->Result<Vec<Release>,String>{
 }
 pub fn export_projects_json(ps:&[Release])->Result<String,String>{serde_json::to_string(ps).map_err(|e|format!("Could not write CREATZ project data: {e}"))}
 pub fn validate_release(p:&Release)->Vec<String>{
- let mut e=Vec::new();if p.id.trim().is_empty(){e.push("Release ID must not be blank.".into());}if p.title.trim().is_empty(){e.push("Release title must not be blank.".into());}
- for (i,t) in p.tracks.iter().enumerate(){let label=if t.title.trim().is_empty(){format!("Track {}",i+1)}else{t.title.clone()};if t.id.trim().is_empty(){e.push("Track IDs must not be blank.".into());}if t.title.trim().is_empty(){e.push(format!("{label} must have a title."));}
-  for d in &t.demos{if d.id.trim().is_empty(){e.push(format!("{label} has a demo with a blank ID."));}if d.title.trim().is_empty(){e.push(format!("{label} has a demo with a blank title."));}if d.audio_reference.trim().is_empty(){let n=if d.title.trim().is_empty(){"Untitled demo"}else{&d.title};e.push(format!("{label} / {n} has no audio reference."));}}
+ let mut e=Vec::new();
+ if p.id.trim().is_empty(){e.push("Release ID must not be blank.".into());}
+ if p.title.trim().is_empty(){e.push("Release title must not be blank.".into());}
+ let mut track_ids=HashSet::new();
+ for (i,t) in p.tracks.iter().enumerate(){
+  let label=if t.title.trim().is_empty(){format!("Track {}",i+1)}else{t.title.clone()};
+  if t.id.trim().is_empty(){e.push(format!("{label} has a blank ID."));}
+  if t.title.trim().is_empty(){e.push(format!("{label} must have a title."));}
+  if !track_ids.insert(&t.id){e.push("Track IDs must be unique.".into());}
+  let mut demo_ids=HashSet::new();
+  for d in &t.demos{
+   if d.id.trim().is_empty(){e.push(format!("{label} has a demo with a blank ID."));}
+   if d.title.trim().is_empty(){e.push(format!("{label} has a demo with a blank title."));}
+   if !demo_ids.insert(&d.id){e.push(format!("{label} has duplicate demo IDs."));}
+   // A demo without an audio URI is a valid draft; metadata can be saved before audio is attached.
+  }
  }
- let mut ids=HashSet::new();for t in &p.tracks{if !ids.insert(&t.id){e.push("Track IDs must be unique.".into());break;}}
- for t in &p.tracks{let mut ds=HashSet::new();if t.demos.iter().any(|d|!ds.insert(&d.id)){e.push(format!("{} has duplicate demo IDs.",if t.title.trim().is_empty(){"Track"}else{&t.title}));}}
  e
+}
+
+/// Validate an entire library, including ID uniqueness across releases, tracks, and demos.
+pub fn validate_projects(projects:&[Release])->Vec<String>{
+ let mut errors=Vec::new();
+ let mut release_ids=HashSet::new();
+ let mut track_ids=HashSet::new();
+ let mut demo_ids=HashSet::new();
+ for release in projects{
+  errors.extend(validate_release(release));
+  if !release.id.trim().is_empty() && !release_ids.insert(&release.id){
+   errors.push("Release IDs must be unique.".into());
+  }
+  for track in &release.tracks{
+   if !track.id.trim().is_empty() && !track_ids.insert(&track.id){
+    errors.push("Track IDs must be unique across releases.".into());
+   }
+   for demo in &track.demos{
+    if !demo.id.trim().is_empty() && !demo_ids.insert(&demo.id){
+     errors.push("Demo IDs must be unique across the library.".into());
+    }
+   }
+  }
+ }
+ errors
 }
 #[cfg(test)] mod tests{
  use super::*;
@@ -69,5 +105,6 @@ pub fn validate_release(p:&Release)->Vec<String>{
  #[test]fn round_trip_preserves_supported_fields(){let p=import_projects_json(DATA).unwrap();let s=export_projects_json(&p).unwrap();assert_eq!(import_projects_json(&s).unwrap(),p);}
  #[test]fn generated_ids_are_deterministic(){let j=r#"[{"name":"A","songs":[{"name":"B","demos":[{"name":"D","uri":"content://d"}]}]}]"#;let p=import_projects_json(j).unwrap();assert_eq!(p[0].id,"legacy-release-1");assert_eq!(p[0].tracks[0].id,"legacy-release-1-track-1");assert_eq!(p[0].tracks[0].demos[0].id,"legacy-release-1-track-1-demo-1");}
  #[test]fn validation_rejects_blank_and_duplicate_ids(){let mut p=import_projects_json(DATA).unwrap().remove(0);p.id.clear();p.title.clear();p.tracks.push(p.tracks[0].clone());let e=validate_release(&p);assert!(e.contains(&"Release ID must not be blank.".into()));assert!(e.contains(&"Release title must not be blank.".into()));assert!(e.contains(&"Track IDs must be unique.".into()));}
- #[test]fn validation_rejects_demo_without_uri(){let mut p=import_projects_json(DATA).unwrap().remove(0);p.tracks[0].demos[0].audio_reference.clear();assert!(validate_release(&p).iter().any(|x|x=="Midnight / v2 has no audio reference."));}
+ #[test]fn validation_allows_demo_drafts_without_audio_uri(){let mut p=import_projects_json(DATA).unwrap().remove(0);p.tracks[0].demos[0].audio_reference.clear();assert!(validate_release(&p).is_empty());}
+ #[test]fn validation_detects_duplicate_ids_across_library(){let mut projects=import_projects_json(DATA).unwrap();let mut second=projects[0].clone();second.title="Second release".into();projects.push(second);let errors=validate_projects(&projects);assert!(errors.iter().any(|e|e=="Release IDs must be unique."));assert!(errors.iter().any(|e|e=="Track IDs must be unique across releases."));assert!(errors.iter().any(|e|e=="Demo IDs must be unique across the library."));}
 }
