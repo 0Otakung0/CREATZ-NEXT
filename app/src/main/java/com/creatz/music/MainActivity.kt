@@ -499,7 +499,7 @@ private fun CREATZMainContent() {
                     playbackMessage = when (error.errorCode) {
                         androidx.media3.common.PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND ->
                             "Audio file not found. Re-import the demo and try again."
-                        androidx.media3.common.PlaybackException.ERROR_CODE_IO_PERMISSION_DENIED ->
+                        androidx.media3.common.PlaybackException.ERROR_CODE_IO_NO_PERMISSION ->
                             "CREATZ cannot access this audio file. Re-import it and grant file access."
                         androidx.media3.common.PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
                         androidx.media3.common.PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED ->
