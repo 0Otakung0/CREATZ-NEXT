@@ -618,12 +618,22 @@ private fun CREATZMainContent() {
 
         // File sync/atomic rename runs off the UI thread to avoid stalling playback or Compose.
         projectStorageExecutor.execute {
+            // Commit the recovery mirror first. If this fails, do not advance Rust storage.
+            val mirrorReady = prefs.edit()
+                .putString("projects", serialized)
+                .putBoolean("rust_project_store_authoritative", false)
+                .commit()
+            if (!mirrorReady) {
+                android.util.Log.e("CREATZ", "Project recovery mirror could not be committed.")
+                return@execute
+            }
+
             val rustSaved = RustAudioBridge.saveProjectFile(rustProjectFile.absolutePath, serialized)
-            prefs.edit()
-                .putString("projects", serialized) // Compatibility mirror for rollback and recovery.
-                .putBoolean("rust_project_store_authoritative", rustSaved)
-                .apply()
-            if (!rustSaved) {
+            if (rustSaved) {
+                if (!prefs.edit().putBoolean("rust_project_store_authoritative", true).commit()) {
+                    android.util.Log.w("CREATZ", "Rust storage succeeded; authority marker will be recovered from the compatibility mirror.")
+                }
+            } else {
                 android.util.Log.e("CREATZ", "Rust project storage failed; the compatibility library remains the recovery source.")
             }
         }
