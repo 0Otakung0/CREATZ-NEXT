@@ -1639,36 +1639,29 @@ private fun CREATZMainContent() {
                         }
                         Spacer(Modifier.height(18.dp))
                         if (current != null) {
-                            Surface(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                                shape = RoundedCornerShape(26.dp),
-                                color = Color(0xFF28222D),
-                                shadowElevation = 14.dp
+                            val beatBpm = (analysisResults[current.third.uri]?.bpm
+                                ?: current.second.bpm.toIntOrNull() ?: 120).coerceIn(40, 240)
+                            BeatArtworkGlow(
+                                bpm = beatBpm,
+                                positionMs = playerPosition.toLong(),
+                                isPlaying = playingUri == current.third.uri,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)
                             ) {
-                                Box(
-                                    Modifier.fillMaxWidth().aspectRatio(1f),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (current.first.coverUri.isNotBlank()) {
-                                        CoverArt(current.first.coverUri, Modifier.fillMaxSize())
-                                    } else {
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            Icon(Icons.Default.Album, null, tint = Color(0xFFE3B6C9), modifier = Modifier.size(100.dp))
-                                            Text("CREATZ", color = Color(0xFFE3B6C9), fontWeight = FontWeight.Bold,
-                                                style = MaterialTheme.typography.labelLarge)
-                                        }
+                                if (current.first.coverUri.isNotBlank()) {
+                                    CoverArt(current.first.coverUri, Modifier.fillMaxSize())
+                                } else {
+                                    Column(
+                                        Modifier.fillMaxSize().background(Color(0xFF28222D), RoundedCornerShape(22.dp)),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        Icon(Icons.Default.Album, null, tint = Color(0xFFE3B6C9), modifier = Modifier.size(100.dp))
+                                        Text("CREATZ", color = Color(0xFFE3B6C9), fontWeight = FontWeight.Bold,
+                                            style = MaterialTheme.typography.labelLarge)
                                     }
                                 }
                             }
-                            Spacer(Modifier.height(18.dp))
-                            val beatBpm = (analysisResults[current.third.uri]?.bpm
-                                ?: current.second.bpm.toIntOrNull() ?: 120).coerceIn(40, 240)
-                            BeatVisualizer(
-                                bpm = beatBpm,
-                                positionMs = playerPosition.toLong(),
-                                isPlaying = playingUri == current.third.uri
-                            )
-                            Spacer(Modifier.height(18.dp))
+                            Spacer(Modifier.height(22.dp))
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(
@@ -2169,134 +2162,75 @@ private fun ProjectRow(p: Project, index: Int, onClick: () -> Unit) {
 }
 
 @Composable
-private fun BeatVisualizer(
+private fun BeatArtworkGlow(
     bpm: Int,
     positionMs: Long,
     isPlaying: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
 ) {
     val safeBpm = bpm.coerceIn(40, 240)
-    val beatDurationMs = (60_000f / safeBpm).coerceAtLeast(1f)
-    val beatPhase = if (isPlaying) {
-        (positionMs.coerceAtLeast(0L) % beatDurationMs.toLong().coerceAtLeast(1L)).toFloat() / beatDurationMs
+    val beatMs = (60_000f / safeBpm).toLong().coerceAtLeast(1L)
+    val phase = if (isPlaying) {
+        (positionMs.coerceAtLeast(0L) % beatMs).toFloat() / beatMs
     } else 0.35f
-    val beatNumber = (positionMs.coerceAtLeast(0L) / beatDurationMs.toLong().coerceAtLeast(1L)).toInt()
-    val flash = if (isPlaying) (1f - beatPhase / 0.24f).coerceIn(0f, 1f) else 0.08f
-    val glow = if (isPlaying) 0.22f + flash * 0.78f else 0.12f
-    val breathe = if (isPlaying) (0.5f + 0.5f * sin(beatPhase * 6.28318f)) else 0.12f
+    val beatIndex = (positionMs.coerceAtLeast(0L) / beatMs).toInt()
+    val pulse = if (isPlaying) (1f - phase / 0.22f).coerceIn(0f, 1f) else 0.08f
+    val downbeat = beatIndex % 4 == 0
+    val primary = if (downbeat) Color(0xFFFF8FC2) else Color(0xFFB69CFF)
+    val secondary = Color(0xFF70DFFF)
+    val glowAlpha = if (isPlaying) 0.28f + pulse * 0.72f else 0.12f
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(7.dp).background(
-                        if (isPlaying) accent.copy(alpha = 0.55f + flash * 0.45f) else muted.copy(alpha = 0.6f),
-                        RoundedCornerShape(50)
-                    )
+    Box(
+        modifier = modifier.aspectRatio(1f),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val inset = 5.dp.toPx()
+            val corner = 28.dp.toPx()
+            val frameSize = androidx.compose.ui.geometry.Size(
+                size.width - inset * 2f,
+                size.height - inset * 2f
+            )
+            val topLeft = Offset(inset, inset)
+            val sweep = Brush.sweepGradient(
+                listOf(
+                    secondary.copy(alpha = 0.62f * glowAlpha),
+                    primary.copy(alpha = glowAlpha),
+                    Color.White.copy(alpha = 0.72f * glowAlpha),
+                    secondary.copy(alpha = 0.62f * glowAlpha)
                 )
-                Text(
-                    "  BEAT LIGHT",
-                    color = accent,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.1.sp
-                )
-            }
-            Text(
-                "$safeBpm BPM  ·  4/4",
-                color = muted,
-                style = MaterialTheme.typography.labelSmall
+            )
+            // Soft outer bloom, followed by a crisp luminous edge.
+            drawRoundRect(
+                color = primary.copy(alpha = 0.10f + pulse * 0.15f),
+                topLeft = topLeft,
+                size = frameSize,
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 15.dp.toPx() + pulse * 5.dp.toPx())
+            )
+            drawRoundRect(
+                brush = sweep,
+                topLeft = topLeft,
+                size = frameSize,
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx() + pulse * 2.dp.toPx())
+            )
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.14f + pulse * 0.32f),
+                topLeft = Offset(inset + 2.dp.toPx(), inset + 2.dp.toPx()),
+                size = androidx.compose.ui.geometry.Size(frameSize.width - 4.dp.toPx(), frameSize.height - 4.dp.toPx()),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner - 2.dp.toPx()),
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.8.dp.toPx())
             )
         }
-        Spacer(Modifier.height(9.dp))
-        Canvas(
-            modifier = Modifier.fillMaxWidth().height(116.dp)
-                .background(Color(0x6620192B), RoundedCornerShape(22.dp))
+        Box(
+            Modifier.fillMaxSize().padding(13.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(Color(0xFF28222D)),
+            contentAlignment = Alignment.Center
         ) {
-            val center = Offset(size.width * 0.5f, size.height * 0.53f)
-            val minDimension = size.minDimension
-            val baseRadius = minDimension * 0.19f
-            val beatRadius = baseRadius * (1f + flash * 0.34f + breathe * 0.08f)
-            val haloRadius = minDimension * (0.42f + flash * 0.12f)
-            val hue = if (beatNumber % 4 == 0) Color(0xFFFF8FC2) else Color(0xFFB69CFF)
-            val secondary = Color(0xFF70DFFF)
-
-            // Wide, soft halo that blooms on every beat.
-            drawCircle(
-                brush = Brush.radialGradient(
-                    0f to hue.copy(alpha = 0.24f * glow),
-                    0.42f to hue.copy(alpha = 0.10f * glow),
-                    1f to Color.Transparent,
-                    center = center,
-                    radius = haloRadius
-                ),
-                radius = haloRadius,
-                center = center
-            )
-            // Horizontal light rays, brighter on the downbeat.
-            val rayAlpha = 0.10f + flash * 0.38f
-            drawLine(
-                brush = Brush.horizontalGradient(
-                    listOf(Color.Transparent, secondary.copy(alpha = rayAlpha), hue.copy(alpha = rayAlpha * 1.5f), Color.Transparent)
-                ),
-                start = Offset(size.width * 0.08f, center.y),
-                end = Offset(size.width * 0.92f, center.y),
-                strokeWidth = 2f + flash * 5f,
-                cap = StrokeCap.Round
-            )
-            // Outer ring and its beat-reactive glow.
-            drawCircle(
-                color = hue.copy(alpha = 0.16f + flash * 0.38f),
-                radius = beatRadius * 1.52f,
-                center = center,
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5f + flash * 2f)
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    0f to Color.White.copy(alpha = 0.95f),
-                    0.22f to hue.copy(alpha = 0.88f),
-                    0.68f to secondary.copy(alpha = 0.24f + flash * 0.34f),
-                    1f to Color.Transparent,
-                    center = center,
-                    radius = beatRadius * 1.35f
-                ),
-                radius = beatRadius * 1.35f,
-                center = center
-            )
-            // A few orbiting light particles; deliberately fixed-count for low overhead.
-            for (index in 0 until 8) {
-                val angle = index * 0.7853982f + beatPhase * 0.9f
-                val orbit = beatRadius * (1.8f + (index % 2) * 0.35f)
-                val point = Offset(
-                    center.x + kotlin.math.cos(angle) * orbit,
-                    center.y + kotlin.math.sin(angle) * orbit * 0.48f
-                )
-                drawCircle(
-                    color = if (index % 2 == 0) secondary.copy(alpha = 0.42f + flash * 0.48f)
-                    else hue.copy(alpha = 0.38f + flash * 0.52f),
-                    radius = 1.5f + flash * 2.2f,
-                    center = point
-                )
-            }
-            // Downbeat accent: a subtle expanding ring.
-            if (isPlaying && flash > 0f) {
-                drawCircle(
-                    color = Color.White.copy(alpha = flash * 0.24f),
-                    radius = baseRadius * (1.65f + (1f - flash) * 0.85f),
-                    center = center,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1f + flash * 1.4f)
-                )
-            }
+            content()
         }
-        Text(
-            if (isPlaying) "Light pulses on every beat · brighter on the downbeat" else "Press play to see the beat-reactive light",
-            color = muted.copy(alpha = 0.82f),
-            style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(top = 6.dp)
-        )
     }
 }
