@@ -381,7 +381,7 @@ private fun CREATZMainContent() {
     var player by remember { mutableStateOf<MediaController?>(null) }
     var playingUri by remember { mutableStateOf<String?>(null) }
     var playbackMessage by remember { mutableStateOf<String?>(null) }
-    var editingUri by remember { mutableStateOf<String?>(null) }
+    var editingDemoId by remember { mutableStateOf<String?>(null) }
     var editName by remember { mutableStateOf("") }
     var editNote by remember { mutableStateOf("") }
     var showDemoEditor by remember { mutableStateOf(false) }
@@ -406,6 +406,7 @@ private fun CREATZMainContent() {
     var analysisError by remember { mutableStateOf<String?>(null) }
     var showMetadataEditor by remember { mutableStateOf(false) }
     var metadataEditingUri by remember { mutableStateOf<String?>(null) }
+    var metadataEditingDemoId by remember { mutableStateOf<String?>(null) }
     var metadataBusy by remember { mutableStateOf(false) }
     var metadataError by remember { mutableStateOf<String?>(null) }
     var metadataTitle by remember { mutableStateOf("") }
@@ -416,6 +417,7 @@ private fun CREATZMainContent() {
     var metadataTrack by remember { mutableStateOf("") }
     var pendingMetadataFile by remember { mutableStateOf<File?>(null) }
     var pendingMetadataUri by remember { mutableStateOf<String?>(null) }
+    var pendingMetadataDemoId by remember { mutableStateOf<String?>(null) }
     val analysisResults = remember { mutableStateMapOf<String, AudioAnalysisResult>() }
     val analysisStates = remember { mutableStateMapOf<String, String>() }
     var selectedPlayerUri by remember { mutableStateOf<String?>(null) }
@@ -634,30 +636,33 @@ private fun CREATZMainContent() {
         return true
     }
 
-    fun updateDemo(uri: String, transform: (DemoVersion) -> DemoVersion) {
+    fun updateDemo(demoId: String, transform: (DemoVersion) -> DemoVersion) {
+        if (demoId.isBlank()) return
         val matches = projects.flatMap { project ->
             project.songs.flatMap { song ->
-                song.demos.filter { it.uri == uri }.map { demo -> Triple(project, song, demo) }
+                song.demos.filter { it.id == demoId }.map { demo -> Triple(project, song, demo) }
             }
         }
-        if (matches.size == 1) {
-            val (project, song, demo) = matches.single()
-            val updated = transform(demo)
-            val demoJson = JSONObject()
-                .put("id", updated.id).put("name", updated.name).put("uri", updated.uri)
-                .put("note", updated.note).put("createdAt", updated.createdAt)
-                .put("favorite", updated.favorite).put("backupPath", updated.backupPath).toString()
-            val applied = applyRustLibraryMutation(
-                operation = "update_demo",
-                releaseId = project.id,
-                trackId = song.id,
-                entityJson = demoJson
-            )
-            if (applied) return
+        if (matches.size != 1) {
+            android.util.Log.w("CREATZ", "Skipped demo mutation: expected one stable ID match, found ${matches.size}.")
+            return
         }
-        projects = projects.map { project ->
-            project.copy(songs = project.songs.map { song ->
-                song.copy(demos = song.demos.map { demo -> if (demo.uri == uri) transform(demo) else demo })
+        val (project, song, demo) = matches.single()
+        val updated = transform(demo).copy(id = demo.id)
+        val demoJson = JSONObject()
+            .put("id", updated.id).put("name", updated.name).put("uri", updated.uri)
+            .put("note", updated.note).put("createdAt", updated.createdAt)
+            .put("favorite", updated.favorite).put("backupPath", updated.backupPath).toString()
+        val applied = applyRustLibraryMutation(
+            operation = "update_demo",
+            releaseId = project.id,
+            trackId = song.id,
+            entityJson = demoJson
+        )
+        if (applied) return
+        projects = projects.map { release ->
+            release.copy(songs = release.songs.map { track ->
+                track.copy(demos = track.demos.map { item -> if (item.id == demoId) updated else item })
             })
         }
         save()
@@ -690,7 +695,8 @@ private fun CREATZMainContent() {
         }
     }
 
-    fun startMetadataEdit(uri: String) {
+    fun startMetadataEdit(demoId: String, uri: String) {
+        metadataEditingDemoId = demoId
         metadataEditingUri = uri
         showMetadataEditor = true
         metadataBusy = true
@@ -926,7 +932,8 @@ private fun CREATZMainContent() {
     ) { destination: Uri? ->
         val tempFile = pendingMetadataFile
         val sourceUri = pendingMetadataUri
-        if (destination != null && tempFile != null && sourceUri != null) {
+        val sourceDemoId = pendingMetadataDemoId
+        if (destination != null && tempFile != null && sourceUri != null && sourceDemoId != null) {
             metadataBusy = true
             backupExecutor.execute {
                 val result = runCatching {
@@ -942,7 +949,7 @@ private fun CREATZMainContent() {
                                 destination, Intent.FLAG_GRANT_READ_URI_PERMISSION
                             )
                         }
-                        updateDemo(sourceUri) { it.copy(uri = destination.toString()) }
+                        updateDemo(sourceDemoId) { it.copy(uri = destination.toString()) }
                         showMetadataEditor = false
                         metadataError = null
                     }.onFailure {
@@ -951,12 +958,14 @@ private fun CREATZMainContent() {
                     tempFile.delete()
                     pendingMetadataFile = null
                     pendingMetadataUri = null
+                    pendingMetadataDemoId = null
                 }
             }
         } else {
             tempFile?.delete()
             pendingMetadataFile = null
             pendingMetadataUri = null
+            pendingMetadataDemoId = null
         }
     }
 
@@ -1456,12 +1465,12 @@ private fun CREATZMainContent() {
                                                 Icon(if (playingUri == demo.uri) Icons.Default.Pause else Icons.Default.PlayArrow,
                                                     if (playingUri == demo.uri) "Pause demo" else "Play demo", tint = accent)
                                             }
-                                            IconButton(onClick = { updateDemo(demo.uri) { it.copy(favorite = !it.favorite) } }) {
+                                            IconButton(onClick = { updateDemo(demo.id) { it.copy(favorite = !it.favorite) } }) {
                                                 Icon(if (demo.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                                                     "Toggle favorite", tint = if (demo.favorite) accent else muted)
                                             }
                                             IconButton(onClick = {
-                                                editingUri = demo.uri; editName = demo.name; editNote = demo.note; showDemoEditor = true
+                                                editingDemoId = demo.id; editName = demo.name; editNote = demo.note; showDemoEditor = true
                                             }) { Icon(Icons.Default.MoreHoriz, "Edit demo", tint = muted) }
                                         }
                                         Spacer(Modifier.height(8.dp))
@@ -1477,7 +1486,7 @@ private fun CREATZMainContent() {
                                             TextButton(onClick = { startAnalysis(demo.uri) }, modifier = Modifier.weight(1f)) {
                                                 Icon(Icons.Default.GraphicEq, null); Spacer(Modifier.width(5.dp)); Text("Key & BPM")
                                             }
-                                            TextButton(onClick = { startMetadataEdit(demo.uri) }, modifier = Modifier.weight(1f)) {
+                                            TextButton(onClick = { startMetadataEdit(demo.id, demo.uri) }, modifier = Modifier.weight(1f)) {
                                                 Icon(Icons.Default.Edit, null); Spacer(Modifier.width(5.dp)); Text("Edit tags")
                                             }
                                         }
@@ -2134,7 +2143,7 @@ private fun CREATZMainContent() {
                         enabled = !metadataBusy && metadataError == null && metadataEditingUri != null,
                         onClick = {
                             val source = metadataEditingUri
-                            if (source != null) {
+                            if (source != null && metadataEditingDemoId != null) {
                                 metadataBusy = true
                                 backupExecutor.execute {
                                     val output = File.createTempFile("creatz_edited_", ".mp3", ctx.cacheDir)
@@ -2148,6 +2157,7 @@ private fun CREATZMainContent() {
                                         result.onSuccess {
                                             pendingMetadataFile = output
                                             pendingMetadataUri = source
+                                            pendingMetadataDemoId = metadataEditingDemoId
                                             metadataSaveLauncher.launch("CREATZ_edited.mp3")
                                         }.onFailure {
                                             metadataBusy = false
@@ -2177,8 +2187,8 @@ private fun CREATZMainContent() {
                 },
                 confirmButton = {
                     TextButton(onClick = {
-                        val uri = editingUri
-                        if (uri != null && editName.isNotBlank()) updateDemo(uri) { it.copy(name = editName.trim(), note = editNote.trim()) }
+                        val demoId = editingDemoId
+                        if (demoId != null && editName.isNotBlank()) updateDemo(demoId) { it.copy(name = editName.trim(), note = editNote.trim()) }
                         showDemoEditor = false
                     }) { Text("Save") }
                 },
