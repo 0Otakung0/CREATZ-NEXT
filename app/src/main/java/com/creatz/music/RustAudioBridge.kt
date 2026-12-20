@@ -34,6 +34,16 @@ object RustAudioBridge {
             ?.takeIf { it.isNotBlank() }
     }
 
+    /** Returns Rust domain validation messages, or null when native validation is unavailable. */
+    fun validateProjectJson(json: String): List<String>? {
+        if (!isAvailable() || json.toByteArray(Charsets.UTF_8).size > MAX_PROJECT_JSON_BYTES) return null
+        val encoded = runCatching { nativeValidateProjectJson(json) }.getOrNull() ?: return null
+        return runCatching {
+            val array = org.json.JSONArray(encoded)
+            List(array.length()) { index -> array.getString(index) }
+        }.getOrNull()
+    }
+
     /** Float-array entry point retained for diagnostics and tests. */
     fun analyzePcm(samples: FloatArray, channels: Int = 1): FloatArray? {
         if (!isAvailable() || samples.size > MAX_SAMPLES || channels !in 1..8) return null
@@ -43,6 +53,7 @@ object RustAudioBridge {
     }
 
     private external fun nativeNormalizeProjectJson(json: String): String
+    private external fun nativeValidateProjectJson(json: String): String
     private external fun nativeAnalyzePcmBuffer(buffer: ByteBuffer, bytesPerSample: Int, channels: Int): FloatArray
     private external fun nativeAnalyzePcm(samples: FloatArray, channels: Int): FloatArray
 

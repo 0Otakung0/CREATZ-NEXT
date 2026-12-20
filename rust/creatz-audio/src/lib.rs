@@ -36,6 +36,36 @@ pub extern "system" fn Java_com_creatz_music_RustAudioBridge_nativeNormalizeProj
 }
 
 
+
+/// Validate normalized project JSON and return a JSON array of validation messages.
+/// Invalid input or oversized payload returns null; a valid project library returns [].
+#[no_mangle]
+pub extern "system" fn Java_com_creatz_music_RustAudioBridge_nativeValidateProjectJson(
+    mut env: JNIEnv,
+    _this: JObject,
+    input: JString,
+) -> jstring {
+    let result = (|| -> jni::errors::Result<jstring> {
+        let json: String = env.get_string(&input)?.into();
+        if json.len() > MAX_PROJECT_JSON_BYTES {
+            return Ok(ptr::null_mut());
+        }
+        let projects = match creatz_core::import_projects_json(&json) {
+            Ok(projects) => projects,
+            Err(_) => return Ok(ptr::null_mut()),
+        };
+        let errors = creatz_core::validate_projects(&projects);
+        let encoded = match serde_json::to_string(&errors) {
+            Ok(value) => value,
+            Err(_) => return Ok(ptr::null_mut()),
+        };
+        let output = env.new_string(encoded)?;
+        Ok(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
+
 /// Compute 32 time-domain RMS slices. This intentionally does not claim to be FFT frequency bands.
 pub fn rms_slices(samples: &[f32], channels: usize) -> [f32; VISUALIZER_BANDS] {
     let mut levels = [0.0_f32; VISUALIZER_BANDS];
