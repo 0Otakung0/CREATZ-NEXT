@@ -988,6 +988,7 @@ private fun CREATZMainContent() {
                     val extracted = mutableMapOf<String, String>()
                     var metadataText: String? = null
                     var totalBytes = 0L
+                    var missingAudioFiles = 0
                     ctx.contentResolver.openInputStream(source)?.use { input ->
                         ZipInputStream(BufferedInputStream(input)).use { zip ->
                             var entry = zip.nextEntry
@@ -1041,9 +1042,14 @@ private fun CREATZMainContent() {
                                 val restoredFile = extracted[audioPath]
                                 if (restoredFile != null) {
                                     demo.put("uri", Uri.fromFile(File(restoredFile)).toString())
-                                    demo.remove("backupPath")
-                                    validDemos.put(demo)
+                                } else {
+                                    // Keep the version metadata as a recoverable draft instead of
+                                    // silently deleting it when its source audio was unavailable.
+                                    demo.put("uri", "")
+                                    missingAudioFiles++
                                 }
+                                demo.remove("backupPath")
+                                validDemos.put(demo)
                             }
                             songs.getJSONObject(j).put("demos", validDemos)
                         }
@@ -1060,7 +1066,7 @@ private fun CREATZMainContent() {
                         compareB = null
                         stopPlayback()
                         backupBusy = false
-                        backupMessage = "Restore complete. ${projects.size} release(s) recovered."
+                        backupMessage = "Restore complete. ${projects.size} release(s) recovered. $missingAudioFiles demo(s) need audio to be re-imported."
                     }
                 } catch (error: Exception) {
                     mainHandler.post {
