@@ -637,6 +637,43 @@ private fun CREATZMainContent() {
             else -> projects.size
         }
         if (expectedProjectCount < 0 || updatedProjects.size != expectedProjectCount) return false
+
+        // Check the affected parent and collection sizes before accepting a native result.
+        // A valid JSON response alone is not proof that the requested mutation happened.
+        val beforeRelease = projects.firstOrNull { it.id == releaseId }
+        val afterRelease = updatedProjects.firstOrNull { it.id == releaseId }
+        val entityStableId = runCatching { JSONObject(entityJson).optString("id") }
+            .getOrDefault("")
+        when (operation) {
+            "add_release" -> if (entityStableId.isBlank() || updatedProjects.none { it.id == entityStableId }) return false
+            "update_release" -> if (afterRelease == null || afterRelease.id != entityStableId) return false
+            "remove_release" -> if (updatedProjects.any { it.id == releaseId }) return false
+            "add_track", "update_track", "remove_track" -> {
+                val expectedTrackCount = when (operation) {
+                    "add_track" -> (beforeRelease?.songs?.size ?: return false) + 1
+                    "remove_track" -> (beforeRelease?.songs?.size ?: return false) - 1
+                    else -> beforeRelease?.songs?.size ?: return false
+                }
+                if (afterRelease == null || afterRelease.songs.size != expectedTrackCount) return false
+                val trackExists = afterRelease.songs.any { it.id == if (operation == "remove_track") trackId else entityStableId }
+                if (operation == "remove_track" && trackExists) return false
+                if (operation != "remove_track" && (entityStableId.isBlank() || !trackExists)) return false
+            }
+            "add_demo", "update_demo", "remove_demo" -> {
+                val beforeTrack = beforeRelease?.songs?.firstOrNull { it.id == trackId } ?: return false
+                val afterTrack = afterRelease?.songs?.firstOrNull { it.id == trackId } ?: return false
+                val expectedDemoCount = when (operation) {
+                    "add_demo" -> beforeTrack.demos.size + 1
+                    "remove_demo" -> beforeTrack.demos.size - 1
+                    else -> beforeTrack.demos.size
+                }
+                if (afterTrack.demos.size != expectedDemoCount) return false
+                val targetDemoId = if (operation == "remove_demo") entityId else entityStableId
+                val demoExists = afterTrack.demos.any { it.id == targetDemoId }
+                if (operation == "remove_demo" && demoExists) return false
+                if (operation != "remove_demo" && (targetDemoId.isBlank() || !demoExists)) return false
+            }
+        }
         projects = updatedProjects
         prefs.edit().putString("projects", updatedJson).apply()
         return true
