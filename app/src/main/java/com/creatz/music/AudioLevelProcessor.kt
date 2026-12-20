@@ -49,7 +49,7 @@ class AudioLevelProcessor : BaseAudioProcessor() {
         return inputAudioFormat
     }
 
-    override fun onQueueInput(inputBuffer: ByteBuffer) {
+    override fun queueInput(inputBuffer: ByteBuffer) {
         val encoding = inputAudioFormat.encoding
         val bytesPerSample = when (encoding) {
             C.ENCODING_PCM_16BIT -> 2
