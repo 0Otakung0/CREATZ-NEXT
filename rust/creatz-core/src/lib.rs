@@ -52,6 +52,83 @@ pub fn import_projects_json(json:&str)->Result<Vec<Release>,String>{
  } Ok(ps)
 }
 pub fn export_projects_json(ps:&[Release])->Result<String,String>{serde_json::to_string(ps).map_err(|e|format!("Could not write CREATZ project data: {e}"))}
+
+/// A parsed lyric line. LRC timestamps are represented in milliseconds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LyricLine {
+    #[serde(rename = "startMs")]
+    pub start_ms: Option<i64>,
+    pub text: String,
+}
+
+fn parse_lrc_timestamp(value: &[u8]) -> Option<i64> {
+    let separator = value.iter().position(|byte| *byte == b':')?;
+    let minutes = &value[..separator];
+    if minutes.is_empty() || minutes.len() > 2 || !minutes.iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    let rest = &value[separator + 1..];
+    let fraction_separator = rest.iter().position(|byte| *byte == b'.' || *byte == b':');
+    let seconds = fraction_separator.map_or(rest, |index| &rest[..index]);
+    if seconds.len() != 2 || !seconds.iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    let fraction = fraction_separator.map(|index| &rest[index + 1..]).unwrap_or(&[]);
+    if fraction.len() > 3 || !fraction.iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    let minutes = std::str::from_utf8(minutes).ok()?.parse::<i64>().ok()?;
+    let seconds = std::str::from_utf8(seconds).ok()?.parse::<i64>().ok()?;
+    let fraction_value = if fraction.is_empty() {
+        0
+    } else {
+        std::str::from_utf8(fraction).ok()?.parse::<i64>().ok()?
+    };
+    let millis = match fraction.len() {
+        0 => 0,
+        1 => fraction_value * 100,
+        2 => fraction_value * 10,
+        _ => fraction_value,
+    };
+    Some(minutes.saturating_mul(60_000)
+        .saturating_add(seconds.saturating_mul(1_000))
+        .saturating_add(millis))
+}
+
+/// Parse standard LRC lines, including multiple timestamps on one lyric line.
+pub fn parse_lrc_lyrics(content: &str) -> Vec<LyricLine> {
+    let mut parsed = Vec::new();
+    for raw_line in content.lines() {
+        let bytes = raw_line.as_bytes();
+        let mut timestamps = Vec::new();
+        let mut last_timestamp_close = None;
+        let mut cursor = 0;
+        while cursor < bytes.len() {
+            if bytes[cursor] != b'[' {
+                cursor += 1;
+                continue;
+            }
+            let Some(relative_end) = bytes[cursor + 1..].iter().position(|byte| *byte == b']') else {
+                cursor += 1;
+                continue;
+            };
+            let close = cursor + 1 + relative_end;
+            if let Some(start_ms) = parse_lrc_timestamp(&bytes[cursor + 1..close]) {
+                timestamps.push(start_ms);
+                last_timestamp_close = Some(close);
+            }
+            cursor = close + 1;
+        }
+        if let Some(last_close) = last_timestamp_close {
+            let text = raw_line[last_close + 1..].trim().to_owned();
+            for start_ms in timestamps {
+                parsed.push(LyricLine { start_ms: Some(start_ms), text: text.clone() });
+            }
+        }
+    }
+    parsed.sort_by_key(|line| line.start_ms.unwrap_or(i64::MAX));
+    parsed
+}
 pub fn validate_release(p:&Release)->Vec<String>{
  let mut e=Vec::new();
  if p.id.trim().is_empty(){e.push("Release ID must not be blank.".into());}
@@ -381,4 +458,29 @@ pub fn apply_track_demo_mutation(
  #[test]fn validation_rejects_blank_and_duplicate_ids(){let mut p=import_projects_json(DATA).unwrap().remove(0);p.id.clear();p.title.clear();p.tracks.push(p.tracks[0].clone());let e=validate_release(&p);assert!(e.contains(&"Release ID must not be blank.".into()));assert!(e.contains(&"Release title must not be blank.".into()));assert!(e.contains(&"Track IDs must be unique.".into()));}
  #[test]fn validation_allows_demo_drafts_without_audio_uri(){let mut p=import_projects_json(DATA).unwrap().remove(0);p.tracks[0].demos[0].audio_reference.clear();assert!(validate_release(&p).is_empty());}
  #[test]fn validation_detects_duplicate_ids_across_library(){let mut projects=import_projects_json(DATA).unwrap();let mut second=projects[0].clone();second.title="Second release".into();projects.push(second);let errors=validate_projects(&projects);assert!(errors.iter().any(|e|e=="Release IDs must be unique."));assert!(errors.iter().any(|e|e=="Track IDs must be unique across releases."));assert!(errors.iter().any(|e|e=="Demo IDs must be unique across the library."));}
+
+ #[test]
+ fn lrc_parser_supports_fractional_and_multiple_timestamps() {
+  let lines=parse_lrc_lyrics("[00:01.2][02:34]Hello\\n[1:03.45]World");
+  assert_eq!(lines.len(),3);
+  assert_eq!(lines[0],LyricLine{start_ms:Some(1200),text:"Hello".into()});
+  assert_eq!(lines[1],LyricLine{start_ms:Some(63450),text:"World".into()});
+  assert_eq!(lines[2],LyricLine{start_ms:Some(154000),text:"Hello".into()});
+ }
+ #[test]
+ fn lrc_parser_ignores_invalid_tags_and_sorts_timestamps() {
+  let lines=parse_lrc_lyrics("[ar:artist]\\n[00:10.00]Later\\n[00:02.00]Earlier\\nplain text");
+  assert_eq!(lines.len(),2);
+  assert_eq!(lines[0].text,"Earlier");
+  assert_eq!(lines[0].start_ms,Some(2000));
+  assert_eq!(lines[1].text,"Later");
+  assert_eq!(lines[1].start_ms,Some(10000));
+ }
+ #[test]
+ fn lrc_parser_preserves_unicode_and_empty_lyric_lines() {
+  let lines=parse_lrc_lyrics("[00:00.00]สวัสดี\\n[00:01.00]");
+  assert_eq!(lines.len(),2);
+  assert_eq!(lines[0].text,"สวัสดี");
+  assert_eq!(lines[1].text,"");
+ }
 }

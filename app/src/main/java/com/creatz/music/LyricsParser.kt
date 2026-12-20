@@ -14,7 +14,9 @@ object LyricsParser {
         if (content.isBlank()) return emptyList()
         return runCatching {
             when (format.uppercase()) {
-                "LRC" -> parseLrc(content)
+                "LRC" -> RustAudioBridge.parseLrcLyrics(content)
+                    ?.map { (startMs, text) -> LyricLine(startMs, text) }
+                    ?: parseLrc(content)
                 "TTML", "TTLM" -> parseTtml(content)
                 else -> parsePlainText(content)
             }

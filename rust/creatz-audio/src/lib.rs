@@ -8,6 +8,31 @@ use std::ptr;
 pub const VISUALIZER_BANDS: usize = 32;
 const MAX_PROJECT_JSON_BYTES: usize = 4 * 1024 * 1024;
 
+const MAX_LYRICS_BYTES: usize = 1_048_576;
+
+/// Parse LRC lyric timestamps in Rust and return a compact JSON line array.
+#[no_mangle]
+pub extern "system" fn Java_com_creatz_music_RustAudioBridge_nativeParseLrcLyrics(
+    mut env: JNIEnv,
+    _this: JObject,
+    input: JString,
+) -> jstring {
+    let result = (|| -> jni::errors::Result<jstring> {
+        let content: String = env.get_string(&input)?.into();
+        if content.len() > MAX_LYRICS_BYTES {
+            return Ok(ptr::null_mut());
+        }
+        let lines = creatz_core::parse_lrc_lyrics(&content);
+        let encoded = match serde_json::to_string(&lines) {
+            Ok(value) => value,
+            Err(_) => return Ok(ptr::null_mut()),
+        };
+        let output = env.new_string(encoded)?;
+        Ok(output.into_raw())
+    })();
+    result.unwrap_or(ptr::null_mut())
+}
+
 /// Normalize legacy and current project JSON using the Rust domain model.
 /// Invalid or oversized input returns null so Kotlin can preserve its fallback path.
 #[no_mangle]

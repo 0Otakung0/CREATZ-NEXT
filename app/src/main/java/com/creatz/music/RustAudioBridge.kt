@@ -44,6 +44,20 @@ object RustAudioBridge {
         }.getOrNull()
     }
 
+
+    /** Parse LRC lines in Rust; null keeps the Kotlin compatibility parser available. */
+    fun parseLrcLyrics(content: String): List<Pair<Long, String>>? {
+        if (!isAvailable() || content.toByteArray(Charsets.UTF_8).size > MAX_LYRICS_BYTES) return null
+        val encoded = runCatching { nativeParseLrcLyrics(content) }.getOrNull() ?: return null
+        return runCatching {
+            val array = org.json.JSONArray(encoded)
+            List(array.length()) { index ->
+                val line = array.getJSONObject(index)
+                line.getLong("startMs") to line.getString("text")
+            }
+        }.getOrNull()
+    }
+
     /** Execute an atomic Track/Demo mutation in Rust. Null means the native path rejected the request. */
     fun applyTrackDemoMutation(
         projectJson: String,
@@ -71,6 +85,7 @@ object RustAudioBridge {
             ?.takeIf { it.size == VISUALIZER_BANDS }
     }
 
+    private external fun nativeParseLrcLyrics(content: String): String
     private external fun nativeNormalizeProjectJson(json: String): String
     private external fun nativeApplyTrackDemoMutation(projectJson: String, operation: String, releaseId: String, trackId: String, entityId: String, entityJson: String): String
     private external fun nativeValidateProjectJson(json: String): String
@@ -78,6 +93,7 @@ object RustAudioBridge {
     private external fun nativeAnalyzePcm(samples: FloatArray, channels: Int): FloatArray
 
     private const val MAX_PROJECT_JSON_BYTES = 4 * 1024 * 1024
+    private const val MAX_LYRICS_BYTES = 1_048_576
     private val LIBRARY_MUTATION_OPERATIONS = setOf("add_release", "update_release", "remove_release", "add_track", "update_track", "remove_track", "add_demo", "update_demo", "remove_demo")
     private const val MAX_BUFFER_BYTES = 1_048_576
     private const val MAX_SAMPLES = 262_144
