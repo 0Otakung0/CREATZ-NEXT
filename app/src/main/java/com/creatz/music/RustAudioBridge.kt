@@ -17,11 +17,11 @@ object RustAudioBridge {
     }
 
     /** Reads a direct PCM buffer without allocating a Java-side copy of its samples. */
-    fun analyzePcmBuffer(buffer: ByteBuffer, bytesPerSample: Int, channels: Int): FloatArray? {
+    fun analyzePcmBuffer(buffer: ByteBuffer, bytesPerSample: Int, channels: Int, sampleRate: Int): FloatArray? {
         if (!isAvailable() || !buffer.isDirect || buffer.remaining() > MAX_BUFFER_BYTES ||
-            bytesPerSample !in listOf(2, 4) || channels !in 1..8) return null
+            bytesPerSample !in listOf(2, 4) || channels !in 1..8 || sampleRate !in 8_000..192_000) return null
         val view = buffer.slice()
-        return runCatching { nativeAnalyzePcmBuffer(view, bytesPerSample, channels) }
+        return runCatching { nativeAnalyzePcmBuffer(view, bytesPerSample, channels, sampleRate) }
             .getOrNull()
             ?.takeIf { it.size == VISUALIZER_BANDS }
     }
@@ -54,7 +54,7 @@ object RustAudioBridge {
 
     private external fun nativeNormalizeProjectJson(json: String): String
     private external fun nativeValidateProjectJson(json: String): String
-    private external fun nativeAnalyzePcmBuffer(buffer: ByteBuffer, bytesPerSample: Int, channels: Int): FloatArray
+    private external fun nativeAnalyzePcmBuffer(buffer: ByteBuffer, bytesPerSample: Int, channels: Int, sampleRate: Int): FloatArray
     private external fun nativeAnalyzePcm(samples: FloatArray, channels: Int): FloatArray
 
     private const val MAX_PROJECT_JSON_BYTES = 4 * 1024 * 1024

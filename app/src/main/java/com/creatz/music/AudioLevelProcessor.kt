@@ -44,7 +44,7 @@ object AudioLevelStore {
 
 /**
  * Observes decoded PCM samples while passing the exact same audio bytes onward.
- * Each incoming buffer is divided into 32 time slices and measured using RMS.
+ * Rust measures 32 logarithmic frequency bands; the Kotlin fallback uses RMS slices.
  */
 @androidx.media3.common.util.UnstableApi
 class AudioLevelProcessor : BaseAudioProcessor() {
@@ -64,7 +64,7 @@ class AudioLevelProcessor : BaseAudioProcessor() {
             val analysis = inputBuffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
             val frameCount = analysis.remaining() / (bytesPerSample * channels)
             if (frameCount > 0) {
-                val rustLevels = RustAudioBridge.analyzePcmBuffer(analysis, bytesPerSample, channels)
+                val rustLevels = RustAudioBridge.analyzePcmBuffer(analysis, bytesPerSample, channels, inputAudioFormat.sampleRate)
                 if (rustLevels != null) {
                     AudioLevelStore.publish(rustLevels)
                 } else {

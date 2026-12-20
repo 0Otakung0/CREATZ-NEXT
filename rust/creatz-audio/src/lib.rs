@@ -94,21 +94,17 @@ pub fn rms_slices(samples: &[f32], channels: usize) -> [f32; VISUALIZER_BANDS] {
 }
 
 
-/// Analyze a direct PCM ByteBuffer without copying its samples into a Java float array.
-/// bytes_per_sample is 2 for signed PCM16LE or 4 for PCM float32LE.
-pub fn rms_slices_pcm_bytes(data: &[u8], bytes_per_sample: usize, channels: usize) -> [f32; VISUALIZER_BANDS] {
-    let mut levels = [0.0_f32; VISUALIZER_BANDS];
+/// Decode a bounded PCM block into mono samples without changing the playback buffer.
+fn decode_mono_pcm(data: &[u8], bytes_per_sample: usize, channels: usize) -> Option<Vec<f32>> {
     if !matches!(bytes_per_sample, 2 | 4) || channels == 0 || channels > 8 {
-        return levels;
+        return None;
     }
-    let frame_bytes = bytes_per_sample * channels;
+    let frame_bytes = bytes_per_sample.checked_mul(channels)?;
     let frames = data.len() / frame_bytes;
-    if frames == 0 { return levels; }
-    let mut sums = [0.0_f64; VISUALIZER_BANDS];
-    let mut counts = [0_u32; VISUALIZER_BANDS];
+    if frames < 64 { return None; }
+    let mut mono = Vec::with_capacity(frames);
     for frame in 0..frames {
-        let band = (frame * VISUALIZER_BANDS / frames).min(VISUALIZER_BANDS - 1);
-        let mut energy = 0.0_f64;
+        let mut sum = 0.0_f32;
         for channel in 0..channels {
             let offset = frame * frame_bytes + channel * bytes_per_sample;
             let sample = if bytes_per_sample == 2 {
@@ -117,15 +113,52 @@ pub fn rms_slices_pcm_bytes(data: &[u8], bytes_per_sample: usize, channels: usiz
                 let raw = f32::from_le_bytes([data[offset], data[offset + 1], data[offset + 2], data[offset + 3]]);
                 if raw.is_finite() { raw.clamp(-1.0, 1.0) } else { 0.0 }
             };
-            energy += (sample as f64) * (sample as f64);
+            sum += sample;
         }
-        sums[band] += energy / channels as f64;
-        counts[band] += 1;
+        mono.push(sum / channels as f32);
     }
+    Some(mono)
+}
+
+/// Logarithmically spaced center frequencies, from 50 Hz to 90% of Nyquist.
+fn visualizer_frequency(band: usize, sample_rate: u32) -> f32 {
+    let high = (sample_rate as f32 * 0.45).max(51.0);
+    let low = 50.0_f32.min(high * 0.5);
+    low * (high / low).powf(band.min(VISUALIZER_BANDS - 1) as f32 / (VISUALIZER_BANDS - 1) as f32)
+}
+
+/// Compute 32 logarithmic Goertzel spectral bands from a short PCM block.
+/// Output is normalized sinusoidal amplitude, not time-domain RMS slices.
+pub fn spectral_bands_pcm_bytes(
+    data: &[u8],
+    bytes_per_sample: usize,
+    channels: usize,
+    sample_rate: u32,
+) -> [f32; VISUALIZER_BANDS] {
+    let mut levels = [0.0_f32; VISUALIZER_BANDS];
+    if sample_rate < 8_000 || data.len() > 1_048_576 { return levels; }
+    let Some(samples) = decode_mono_pcm(data, bytes_per_sample, channels) else { return levels; };
+    let n = samples.len();
+    if n < 64 { return levels; }
+    let window_sum: f32 = (0..n)
+        .map(|i| 0.5 - 0.5 * (2.0 * std::f32::consts::PI * i as f32 / (n - 1) as f32).cos())
+        .sum();
+    if window_sum <= 0.0 { return levels; }
+
     for band in 0..VISUALIZER_BANDS {
-        if counts[band] > 0 {
-            levels[band] = ((sums[band] / counts[band] as f64).sqrt() as f32 * 2.1).clamp(0.0, 1.0);
+        let frequency = visualizer_frequency(band, sample_rate);
+        let omega = 2.0 * std::f32::consts::PI * frequency / sample_rate as f32;
+        let coefficient = 2.0 * omega.cos();
+        let mut q1 = 0.0_f32;
+        let mut q2 = 0.0_f32;
+        for (index, sample) in samples.iter().enumerate() {
+            let window = 0.5 - 0.5 * (2.0 * std::f32::consts::PI * index as f32 / (n - 1) as f32).cos();
+            let q0 = sample * window + coefficient * q1 - q2;
+            q2 = q1;
+            q1 = q0;
         }
+        let power = (q1 * q1 + q2 * q2 - coefficient * q1 * q2).max(0.0);
+        levels[band] = (2.0 * power.sqrt() / window_sum).clamp(0.0, 1.0);
     }
     levels
 }
@@ -150,7 +183,7 @@ pub extern "system" fn Java_com_creatz_music_RustAudioBridge_nativeAnalyzePcmBuf
         let address = env.get_direct_buffer_address(&pcm_buffer)?;
         if address.is_null() { return Ok(ptr::null_mut()); }
         let bytes = unsafe { std::slice::from_raw_parts(address, capacity as usize) };
-        let levels = rms_slices_pcm_bytes(bytes, bytes_per_sample as usize, channels as usize);
+        if sample_rate < 8_000 { return Ok(ptr::null_mut()); }\n        let levels = spectral_bands_pcm_bytes(bytes, bytes_per_sample as usize, channels as usize, sample_rate as u32);
         let output = env.new_float_array(VISUALIZER_BANDS as i32)?;
         env.set_float_array_region(&output, 0, &levels)?;
         Ok(output.into_raw())
