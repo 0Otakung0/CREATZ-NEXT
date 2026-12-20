@@ -97,6 +97,7 @@ mod tests {
     fn rejects_duplicate_track_and_demo_ids() {
         let mut release = valid_release();
         release.tracks.push(release.tracks[0].clone());
+        release.tracks[0].demos.push(release.tracks[0].demos[0].clone());
         let errors = validate_release(&release);
         assert!(errors.iter().any(|e| e == "Track IDs must be unique."));
         assert!(errors.iter().any(|e| e == "Intro has duplicate demo IDs."));
