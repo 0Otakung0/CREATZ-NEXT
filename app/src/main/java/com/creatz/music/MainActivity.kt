@@ -387,6 +387,8 @@ private fun CREATZMainContent() {
     var showDemoEditor by remember { mutableStateOf(false) }
     var pendingDeleteDemoId by remember { mutableStateOf<String?>(null) }
     var showDeleteDemoConfirm by remember { mutableStateOf(false) }
+    var pendingDeleteTrackId by remember { mutableStateOf<String?>(null) }
+    var showDeleteTrackConfirm by remember { mutableStateOf(false) }
     var compareA by remember { mutableStateOf<String?>(null) }
     var compareB by remember { mutableStateOf<String?>(null) }
     var editingTrack by remember { mutableIntStateOf(-1) }
@@ -702,7 +704,50 @@ private fun CREATZMainContent() {
         if (compareB == demo.uri) compareB = null
         analysisResults.remove(demo.uri)
         analysisStates.remove(demo.uri)
-        return true
+        true
+    }
+
+    fun deleteTrack(trackId: String): Boolean {
+        if (trackId.isBlank() || opened !in projects.indices) return false
+        val release = projects[opened]
+        val matches = release.songs.filter { it.id == trackId }
+        if (matches.size != 1) {
+            android.util.Log.w("CREATZ", "Skipped track deletion: expected one stable ID match, found ${matches.size}.")
+            return false
+        }
+        val track = matches.single()
+        val removedByRust = applyRustLibraryMutation(
+            operation = "remove_track",
+            releaseId = release.id,
+            trackId = track.id
+        )
+        if (!removedByRust) {
+            projects = projects.toMutableList().also { list ->
+                val releaseIndex = list.indexOfFirst { it.id == release.id }
+                if (releaseIndex >= 0) {
+                    val current = list[releaseIndex]
+                    list[releaseIndex] = current.copy(songs = current.songs.filterNot { it.id == trackId })
+                }
+            }
+            save()
+        }
+        val removedUris = track.demos.map { it.uri }.toSet()
+        if (activeDemoUri in removedUris) stopPlayback()
+        if (selectedPlayerUri in removedUris) selectedPlayerUri = null
+        if (compareA in removedUris) compareA = null
+        if (compareB in removedUris) compareB = null
+        removedUris.forEach { uri ->
+            analysisResults.remove(uri)
+            analysisStates.remove(uri)
+        }
+        if (selectedTrack >= 0) {
+            val currentTracks = projects.getOrNull(opened)?.songs.orEmpty()
+            selectedTrack = when {
+                currentTracks.none { it.id == trackId } -> -1
+                else -> currentTracks.indexOfFirst { it.id == trackId }.coerceAtLeast(-1)
+            }
+        }
+        true
     }
 
     fun startAnalysis(uri: String, showDialog: Boolean = true) {
@@ -1613,6 +1658,12 @@ private fun CREATZMainContent() {
                                             Text(track.name, fontWeight = FontWeight.SemiBold)
                                             Text("${track.demos.size} demo(s)  ·  ${track.status}", color = muted, style = MaterialTheme.typography.bodySmall)
                                         }
+                                        IconButton(onClick = {
+                                            pendingDeleteTrackId = track.id
+                                            showDeleteTrackConfirm = true
+                                        }) {
+                                            Icon(Icons.Default.DeleteOutline, "Delete track", tint = muted)
+                                        }
                                         Icon(Icons.Default.ChevronRight, null, tint = muted)
                                     }
                                 }
@@ -2247,6 +2298,41 @@ private fun CREATZMainContent() {
                     TextButton(onClick = {
                         showDeleteDemoConfirm = false
                         pendingDeleteDemoId = null
+                    }) { Text("Cancel") }
+                }
+            )
+        }
+        if (showDeleteTrackConfirm) {
+            val targetTrack = pendingDeleteTrackId?.let { id ->
+                projects.getOrNull(opened)?.songs?.firstOrNull { it.id == id }
+            }
+            AlertDialog(
+                onDismissRequest = {
+                    showDeleteTrackConfirm = false
+                    pendingDeleteTrackId = null
+                },
+                title = { Text("Delete track?") },
+                text = {
+                    Text(
+                        targetTrack?.let { track ->
+                            "Delete \"${track.name}\" and its demo references from this release? The original audio files will not be deleted."
+                        } ?: "This track is no longer available."
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = targetTrack != null,
+                        onClick = {
+                            pendingDeleteTrackId?.let { deleteTrack(it) }
+                            showDeleteTrackConfirm = false
+                            pendingDeleteTrackId = null
+                        }
+                    ) { Text("Delete track", color = accent) }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        showDeleteTrackConfirm = false
+                        pendingDeleteTrackId = null
                     }) { Text("Cancel") }
                 }
             )
