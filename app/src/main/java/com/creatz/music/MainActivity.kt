@@ -630,6 +630,26 @@ private fun CREATZMainContent() {
     }
 
     fun updateDemo(uri: String, transform: (DemoVersion) -> DemoVersion) {
+        val matches = projects.flatMap { project ->
+            project.songs.flatMap { song ->
+                song.demos.filter { it.uri == uri }.map { demo -> Triple(project, song, demo) }
+            }
+        }
+        if (matches.size == 1) {
+            val (project, song, demo) = matches.single()
+            val updated = transform(demo)
+            val demoJson = JSONObject()
+                .put("id", updated.id).put("name", updated.name).put("uri", updated.uri)
+                .put("note", updated.note).put("createdAt", updated.createdAt)
+                .put("favorite", updated.favorite).put("backupPath", updated.backupPath).toString()
+            val applied = applyRustTrackDemoMutation(
+                operation = "update_demo",
+                releaseId = project.id,
+                trackId = song.id,
+                entityJson = demoJson
+            )
+            if (applied) return
+        }
         projects = projects.map { project ->
             project.copy(songs = project.songs.map { song ->
                 song.copy(demos = song.demos.map { demo -> if (demo.uri == uri) transform(demo) else demo })
