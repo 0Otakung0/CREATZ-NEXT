@@ -623,7 +623,12 @@ private fun CREATZMainContent() {
             entityJson = entityJson
         ) ?: return false
         val updatedProjects = parseProjects(updatedJson)
-        if (updatedProjects.size != projects.size) return false
+        val expectedProjectCount = when (operation) {
+            "add_release" -> projects.size + 1
+            "remove_release" -> projects.size - 1
+            else -> projects.size
+        }
+        if (expectedProjectCount < 0 || updatedProjects.size != expectedProjectCount) return false
         projects = updatedProjects
         prefs.edit().putString("projects", updatedJson).apply()
         return true
