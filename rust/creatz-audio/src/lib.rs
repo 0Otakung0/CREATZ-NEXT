@@ -1,6 +1,6 @@
 //! Rust audio DSP and JNI boundary for CREATZ NEXT.
 
-use jni::objects::{JClass, JFloatArray, JObject};
+use jni::objects::{JByteBuffer, JClass, JFloatArray, JObject};
 use jni::sys::jfloatArray;
 use jni::JNIEnv;
 use std::ptr;
@@ -83,6 +83,7 @@ pub extern "system" fn Java_com_creatz_music_RustAudioBridge_nativeAnalyzePcmBuf
         if !matches!(bytes_per_sample, 2 | 4) || channels <= 0 || channels > 8 {
             return Ok(ptr::null_mut());
         }
+        let pcm_buffer = JByteBuffer::from(pcm_buffer);
         let capacity = env.get_direct_buffer_capacity(&pcm_buffer)?;
         if capacity <= 0 || capacity > 1_048_576 {
             return Ok(ptr::null_mut());
