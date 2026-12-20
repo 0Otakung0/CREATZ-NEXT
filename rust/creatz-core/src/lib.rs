@@ -214,6 +214,20 @@ pub fn apply_track_demo_mutation(
 ) -> Result<String, Vec<String>> {
     let mut projects = import_projects_json(json).map_err(|error| vec![error])?;
     let result = match operation {
+        "add_release" => {
+            let entity: Release = serde_json::from_str(entity_json)
+                .map_err(|error| vec![format!("Could not read release data: {error}")])?;
+            add_release(&mut projects, entity)
+        }
+        "update_release" => {
+            let entity: Release = serde_json::from_str(entity_json)
+                .map_err(|error| vec![format!("Could not read release data: {error}")])?;
+            update_release(&mut projects, entity)
+        }
+        "remove_release" => {
+            if remove_release(&mut projects, release_id) { Ok(()) }
+            else { Err(vec!["Release to remove was not found.".into()]) }
+        }
         "add_track" => {
             let entity: Track = serde_json::from_str(entity_json)
                 .map_err(|error| vec![format!("Could not read track data: {error}")])?;
