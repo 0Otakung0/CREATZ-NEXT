@@ -2278,9 +2278,18 @@ private fun AudioReactiveArtworkGlow(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val peak = (audioLevels.maxOrNull() ?: 0f).coerceIn(0f, 1f)
-    val energy = (audioLevels.average().toFloat()).coerceIn(0f, 1f)
-    val glowAlpha = if (isPlaying) 0.10f + peak * 0.68f else 0.08f
+    // Animate each PCM band independently so the artwork glow follows the signal
+    // without visibly stepping at the 30 Hz UI polling interval.
+    val animatedLevels = audioLevels.map { level ->
+        animateFloatAsState(
+            targetValue = level.coerceIn(0f, 1f),
+            animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
+            label = "artwork-audio-level"
+        ).value
+    }
+    val peak = (animatedLevels.maxOrNull() ?: 0f).coerceIn(0f, 1f)
+    val energy = (animatedLevels.average().toFloat()).coerceIn(0f, 1f)
+    val glowAlpha = if (isPlaying) 0.12f + peak * 0.76f else 0.08f
     val primary = Color(0xFFFF8FC2)
     val secondary = Color(0xFF70DFFF)
 
@@ -2330,7 +2339,7 @@ private fun AudioReactiveArtworkGlow(
             val horizontalLength = (frameSize.width - corner * 2f).coerceAtLeast(1f)
             val verticalLength = (frameSize.height - corner * 2f).coerceAtLeast(1f)
             for (index in 0 until 32) {
-                val level = (audioLevels.getOrNull(index) ?: 0f).coerceIn(0f, 1f)
+                val level = (animatedLevels.getOrNull(index) ?: 0f).coerceIn(0f, 1f)
                 val edgeIndex = index / 8
                 val withinEdge = index % 8
                 val fraction = (withinEdge + 0.5f) / 8f

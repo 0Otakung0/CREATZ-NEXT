@@ -11,6 +11,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.pow
 
 /**
  * A lock-free snapshot feed from the decoded PCM stream to the UI.
@@ -25,8 +26,11 @@ object AudioLevelStore {
         val previous = current
         current = FloatArray(BAND_COUNT) { index ->
             val target = raw.getOrElse(index) { 0f }.coerceIn(0f, 1f)
-            val smoothing = if (target > previous[index]) 0.62f else 0.24f
-            (previous[index] + (target - previous[index]) * smoothing).coerceIn(0f, 1f)
+            // Perceptual lift makes quieter musical passages visible without
+            // forcing silence to glow; asymmetric smoothing preserves transients.
+            val perceptual = target.pow(0.72f)
+            val smoothing = if (perceptual > previous[index]) 0.48f else 0.16f
+            (previous[index] + (perceptual - previous[index]) * smoothing).coerceIn(0f, 1f)
         }
     }
 
