@@ -481,7 +481,7 @@ pub fn apply_track_demo_mutation(
  }
  #[test]
  fn lrc_parser_rejects_empty_or_oversized_fractional_parts() {
-  let lines=parse_lrc_lyrics("[00:01.]Invalid\\n[00:02:1234]Invalid\\n[00:03.5]Valid");
+  let lines=parse_lrc_lyrics("[00:01.]Invalid\n[00:02:1234]Invalid\n[00:03.5]Valid");
   assert_eq!(lines.len(),1);
   assert_eq!(lines[0].start_ms,Some(3500));
   assert_eq!(lines[0].text,"Valid");
