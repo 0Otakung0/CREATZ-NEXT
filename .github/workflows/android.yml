@@ -14,6 +14,14 @@ on:
   workflow_dispatch:
 
 jobs:
+  rust-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run Rust core tests
+        run: cargo test --workspace --locked
+
   build:
     runs-on: ubuntu-latest
     steps:
