@@ -44,6 +44,30 @@ object RustAudioBridge {
         }.getOrNull()
     }
 
+    /** Apply release CRUD in Rust. A null result means the native layer was unavailable or input invalid. */
+    fun applyProjectOperation(
+        projectsJson: String,
+        operation: String,
+        targetId: String = "",
+        releaseJson: String = "{}"
+    ): RustProjectOperationResult? {
+        if (!isAvailable() || operation !in setOf("add", "update", "delete") ||
+            projectsJson.toByteArray(Charsets.UTF_8).size > MAX_PROJECT_JSON_BYTES ||
+            releaseJson.toByteArray(Charsets.UTF_8).size > MAX_PROJECT_JSON_BYTES) return null
+        val encoded = runCatching {
+            nativeApplyProjectOperation(projectsJson, operation, targetId, releaseJson)
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
+        return runCatching {
+            val result = org.json.JSONObject(encoded)
+            if (result.optBoolean("ok")) {
+                RustProjectOperationResult(result.optJSONArray("projects")?.toString(), emptyList())
+            } else {
+                val errors = result.optJSONArray("errors") ?: org.json.JSONArray()
+                RustProjectOperationResult(null, List(errors.length()) { errors.getString(it) })
+            }
+        }.getOrNull()
+    }
+
     /** Float-array entry point retained for diagnostics and tests. */
     fun analyzePcm(samples: FloatArray, channels: Int = 1): FloatArray? {
         if (!isAvailable() || samples.size > MAX_SAMPLES || channels !in 1..8) return null
@@ -52,7 +76,7 @@ object RustAudioBridge {
             ?.takeIf { it.size == VISUALIZER_BANDS }
     }
 
-    private external fun nativeNormalizeProjectJson(json: String): String
+    private external fun nativeApplyProjectOperation(projectsJson: String, operation: String, targetId: String, releaseJson: String): String\n    private external fun nativeNormalizeProjectJson(json: String): String
     private external fun nativeValidateProjectJson(json: String): String
     private external fun nativeAnalyzePcmBuffer(buffer: ByteBuffer, bytesPerSample: Int, channels: Int): FloatArray
     private external fun nativeAnalyzePcm(samples: FloatArray, channels: Int): FloatArray
